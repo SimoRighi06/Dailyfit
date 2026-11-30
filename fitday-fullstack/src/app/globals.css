@@ -2251,7 +2251,6 @@ svg {
   max-width: 800px;
   font-size: clamp(48px, 9.5vw, 112px);
   line-height: .88;
-  letter-spacing: -.035em;
   text-wrap: balance;
 }
 

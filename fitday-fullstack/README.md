@@ -151,3 +151,86 @@ npm run build      # Build di produzione Next.js
 3. Migliorare la generazione ibrida con vincoli e preferenze esplicite.
 4. Valutare un avatar riggato e asset 3D di capi prima di presentare la funzione come prova virtuale realistica.
 5. Esporre le API documentate anche a un eventuale client mobile.
+
+```
+fitday-fullstack
+├─ ARCHITECTURE.md
+├─ assets
+│  └─ img
+│     └─ T-Shirt_Carhartt.jpg
+├─ eslint.config.mjs
+├─ next-env.d.ts
+├─ next.config.ts
+├─ package-lock.json
+├─ package.json
+├─ postcss.config.mjs
+├─ proxy.ts
+├─ public
+│  ├─ favicon.svg
+│  ├─ HeaderTOP.jpg
+│  └─ home-hero.webp
+├─ README.md
+├─ src
+│  ├─ app
+│  │  ├─ api
+│  │  │  ├─ avatar
+│  │  │  │  └─ route.ts
+│  │  │  ├─ garments
+│  │  │  │  ├─ route.ts
+│  │  │  │  └─ [id]
+│  │  │  │     └─ route.ts
+│  │  │  └─ outfits
+│  │  │     ├─ generate
+│  │  │     │  └─ route.ts
+│  │  │     ├─ route.ts
+│  │  │     ├─ today
+│  │  │     │  └─ route.ts
+│  │  │     └─ [id]
+│  │  │        └─ route.ts
+│  │  ├─ avatar
+│  │  │  └─ page.tsx
+│  │  ├─ components
+│  │  │  ├─ app-shell.tsx
+│  │  │  ├─ avatar-viewer.tsx
+│  │  │  ├─ avatar.css
+│  │  │  ├─ dashboard-client.tsx
+│  │  │  ├─ garment-drawer.tsx
+│  │  │  ├─ outfits-client.tsx
+│  │  │  └─ wardrobe-client.tsx
+│  │  ├─ globals.css
+│  │  ├─ layout.tsx
+│  │  ├─ login
+│  │  │  └─ page.tsx
+│  │  ├─ outfits
+│  │  │  └─ page.tsx
+│  │  ├─ page.tsx
+│  │  └─ wardrobe
+│  │     └─ page.tsx
+│  ├─ features
+│  │  └─ wardrobe
+│  │     ├─ components
+│  │     │  ├─ garment-form.tsx
+│  │     │  └─ garment-inventory.tsx
+│  │     └─ wardrobe-page.tsx
+│  ├─ lib
+│  │  ├─ ai-outfit.ts
+│  │  ├─ garment-utils.ts
+│  │  ├─ http.ts
+│  │  ├─ i18n.tsx
+│  │  ├─ outfit-engine.ts
+│  │  ├─ supabase
+│  │  │  ├─ client.ts
+│  │  │  ├─ proxy.ts
+│  │  │  └─ server.ts
+│  │  └─ validation
+│  │     └─ garment.ts
+│  └─ types
+│     └─ wardrobe.ts
+├─ supabase
+│  ├─ config.toml
+│  └─ migrations
+│     └─ 20261116000100_initial_schema.sql
+├─ tsconfig.json
+└─ tsconfig.tsbuildinfo
+
+```

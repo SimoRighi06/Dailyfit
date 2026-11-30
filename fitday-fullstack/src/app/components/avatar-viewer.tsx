@@ -1,11 +1,393 @@
+// components/AvatarViewer.tsx
 "use client";
 
-import { Canvas, useFrame } from "@react-three/fiber";
-import { ContactShadows, Environment, OrbitControls } from "@react-three/drei";
-import { Suspense, useEffect, useRef, useState, type ComponentRef } from "react";
+import { Canvas, useFrame, useLoader } from "@react-three/fiber";
+import "./avatar.css"
+import {
+  ContactShadows,
+  Environment,
+  OrbitControls,
+  useAnimations,
+  useGLTF,
+  useProgress,
+} from "@react-three/drei";
+import {
+  Component,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentRef,
+  type ReactNode,
+} from "react";
 import * as THREE from "three";
+/* import "./avatar-viewer.css"; */
+
+/* ------------------------------------------------------------------ */
+/*  Asset reali                                                        */
+/* ------------------------------------------------------------------ */
+
+const CDN = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r170/examples/models/gltf";
+const SOLDIER_URL = `${CDN}/Soldier.glb`; // umano riggato, texture PBR, animazioni Idle/Walk/Run
+const HEAD_URL = `${CDN}/LeePerrySmith/LeePerrySmith.glb`; // scansione 3D reale di un volto
+const HEAD_COL = `${CDN}/LeePerrySmith/Map-COL.jpg`;
+const HEAD_NRM = `${CDN}/LeePerrySmith/Infinite-Level_02_Tangent_SmoothUV.jpg`;
+
+if (typeof window !== "undefined") useGLTF.preload(SOLDIER_URL, true, true);
 
 type HairStyle = "short" | "long" | "curly";
+type Mode = "soldier" | "scan" | "mannequin" | "custom";
+type Anim = "idle" | "walk" | "run";
+type Quality = "alta" | "eco";
+
+const LIGHTS = {
+  studio: { label: "STUDIO", key: "#ffffff", rim: "#b4c6e7", fill: "#fff5e6", amb: 0.75, env: "studio" },
+  tramonto: { label: "TRAMONTO", key: "#ffb36b", rim: "#ff5e3a", fill: "#ffd9b0", amb: 0.55, env: "sunset" },
+  notte: { label: "NOTTE", key: "#8fb7ff", rim: "#d8ff00", fill: "#3a4a7a", amb: 0.35, env: "night" },
+  neon: { label: "NEON", key: "#ff4fa3", rim: "#22d3ee", fill: "#7c5cff", amb: 0.45, env: "city" },
+} as const;
+type LightPreset = keyof typeof LIGHTS;
+
+const MODE_LABEL: Record<Mode, string> = {
+  soldier: "FIGURA PBR",
+  scan: "SCAN VOLTO",
+  mannequin: "MANNEQUIN",
+  custom: "CUSTOM GLB",
+};
+
+/* ------------------------------------------------------------------ */
+/*  Helpers di normalizzazione (qualunque GLB entra in scena)          */
+/* ------------------------------------------------------------------ */
+
+const boxCache = new WeakMap<THREE.Object3D, THREE.Box3>();
+function measure(root: THREE.Object3D) {
+  let box = boxCache.get(root);
+  if (!box) {
+    box = new THREE.Box3().setFromObject(root);
+    boxCache.set(root, box);
+  }
+  const size = box.getSize(new THREE.Vector3());
+  const center = box.getCenter(new THREE.Vector3());
+  return { height: Math.max(size.y, 1e-4), center, minY: box.min.y };
+}
+
+type MatRecord = {
+  mat: THREE.MeshStandardMaterial;
+  map: THREE.Texture | null;
+  color: THREE.Color;
+  roughness: number;
+  metalness: number;
+};
+const matsCache = new WeakMap<THREE.Object3D, MatRecord[]>();
+function collectMats(root: THREE.Object3D): MatRecord[] {
+  let rec = matsCache.get(root);
+  if (!rec) {
+    rec = [];
+    const list = rec;
+    root.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      mats.forEach((m) => {
+        const sm = m as THREE.MeshStandardMaterial;
+        if (sm?.isMeshStandardMaterial && !list.some((r) => r.mat === sm)) {
+          list.push({ mat: sm, map: sm.map ?? null, color: sm.color.clone(), roughness: sm.roughness, metalness: sm.metalness });
+        }
+      });
+    });
+    matsCache.set(root, list);
+  }
+  return rec;
+}
+
+class ModelBoundary extends Component<
+  { fallback: ReactNode; onError: (message: string) => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    this.props.onError(error instanceof Error ? error.message : "Errore di caricamento del modello");
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/*  Figura umana reale (Soldier / GLB custom)                          */
+/* ------------------------------------------------------------------ */
+
+function RealisticFigure({
+  url,
+  targetHeight,
+  rotateY,
+  anim,
+  playing,
+  textures,
+  wire,
+  tint,
+  tintStrength,
+  bodyWidth,
+  bodyHeight,
+  onReady,
+}: {
+  url: string;
+  targetHeight: number;
+  rotateY: number;
+  anim: Anim;
+  playing: boolean;
+  textures: boolean;
+  wire: boolean;
+  tint: string;
+  tintStrength: number;
+  bodyWidth: number;
+  bodyHeight: number;
+  onReady: () => void;
+}) {
+  const root = useRef<THREE.Group>(null);
+  const { scene, animations } = useGLTF(url, true, true);
+  const { actions, names } = useAnimations(animations, root);
+  const norm = useMemo(() => measure(scene), [scene]);
+  const mats = useMemo(() => collectMats(scene), [scene]);
+
+  useEffect(() => {
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.castShadow = true;
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+      }
+    });
+  }, [scene]);
+
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+
+  const clipName = useMemo(
+    () => names.find((n) => n.toLowerCase() === anim) ?? names.find((n) => n.toLowerCase() === "idle") ?? names[0],
+    [names, anim],
+  );
+
+  useEffect(() => {
+    const action = clipName ? actions[clipName] : null;
+    if (!action) return;
+    action.reset().fadeIn(0.35).play();
+    return () => {
+      action.fadeOut(0.35);
+    };
+  }, [actions, clipName]);
+
+  useEffect(() => {
+    const action = clipName ? actions[clipName] : null;
+    // eslint-disable-next-line react-hooks/immutability
+    if (action) action.paused = !playing;
+  }, [actions, clipName, playing]);
+
+  useEffect(() => {
+    const tintColor = new THREE.Color(tint);
+    mats.forEach((r) => {
+      if (textures) {
+        r.mat.map = r.map;
+        r.mat.color.copy(r.color).lerp(tintColor, tintStrength);
+        r.mat.roughness = r.roughness;
+        r.mat.metalness = r.metalness;
+      } else {
+        r.mat.map = null;
+        r.mat.color.set("#b8b2a6");
+        r.mat.roughness = 0.92;
+        r.mat.metalness = 0;
+      }
+      r.mat.wireframe = wire;
+      r.mat.needsUpdate = true;
+    });
+  }, [mats, textures, wire, tint, tintStrength]);
+
+  useEffect(
+    () => () => {
+      mats.forEach((r) => {
+        r.mat.map = r.map;
+        r.mat.color.copy(r.color);
+        r.mat.roughness = r.roughness;
+        r.mat.metalness = r.metalness;
+        r.mat.wireframe = false;
+        r.mat.needsUpdate = true;
+      });
+    },
+    [mats],
+  );
+
+  const s = targetHeight / norm.height;
+  return (
+    <group ref={root}>
+      <group
+        scale={[s * bodyWidth, s * bodyHeight, s * bodyWidth]}
+        position={[
+          -norm.center.x * s * bodyWidth,
+          -norm.minY * s * bodyHeight - 1.05,
+          -norm.center.z * s * bodyWidth,
+        ]}
+        rotation={[0, rotateY, 0]}
+      >
+        <primitive object={scene} />
+      </group>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Scansione fotorealistica del volto (Lee Perry-Smith)               */
+/* ------------------------------------------------------------------ */
+
+function ScanHead({
+  textures,
+  wire,
+  tint,
+  tintStrength,
+  bodyWidth,
+  bodyHeight,
+  onReady,
+}: {
+  textures: boolean;
+  wire: boolean;
+  tint: string;
+  tintStrength: number;
+  bodyWidth: number;
+  bodyHeight: number;
+  onReady: () => void;
+}) {
+  const root = useRef<THREE.Group>(null);
+  const { scene } = useGLTF(HEAD_URL);
+  const [loadedColTex, loadedNrmTex] = useLoader(THREE.TextureLoader, [HEAD_COL, HEAD_NRM]);
+
+  const [colTex, nrmTex] = useMemo(() => {
+    const col = loadedColTex.clone();
+    col.colorSpace = THREE.SRGBColorSpace;
+    col.anisotropy = 8;
+    col.needsUpdate = true;
+
+    const nrm = loadedNrmTex.clone();
+    nrm.colorSpace = THREE.NoColorSpace;
+    nrm.needsUpdate = true;
+
+    return [col, nrm] as const;
+  }, [loadedColTex, loadedNrmTex]);
+
+  useEffect(() => {
+    return () => {
+      colTex.dispose();
+      nrmTex.dispose();
+    };
+  }, [colTex, nrmTex]);
+
+  const material = useMemo(() => {
+    const tintColor = new THREE.Color("#ffffff").lerp(new THREE.Color(tint), tintStrength);
+
+    return new THREE.MeshPhysicalMaterial({
+      map: textures ? colTex : null,
+      normalMap: nrmTex,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      color: textures ? tintColor : new THREE.Color("#b8b2a6"),
+      roughness: textures ? 0.5 : 0.92,
+      clearcoat: 0.12,
+      clearcoatRoughness: 0.55,
+      sheen: 0.3,
+      sheenColor: new THREE.Color("#ffd9c2"),
+      sheenRoughness: 0.6,
+      wireframe: wire,
+    });
+  }, [colTex, nrmTex, textures, wire, tint, tintStrength]);
+
+  useEffect(() => {
+    return () => material.dispose();
+  }, [material]);
+
+  useEffect(() => {
+    scene.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh) {
+        m.material = material;
+        m.castShadow = true;
+        m.receiveShadow = true;
+      }
+    });
+  }, [scene, material]);
+
+  useEffect(() => {
+    onReady();
+  }, [onReady]);
+
+  useFrame((state) => {
+    if (root.current) root.current.rotation.y = Math.sin(state.clock.getElapsedTime() * 0.25) * 0.09;
+  });
+
+  const norm = useMemo(() => measure(scene), [scene]);
+  const s = 1.35 / norm.height;
+
+  return (
+    <group ref={root}>
+      <group
+        scale={[s * bodyWidth, s * bodyHeight, s * bodyWidth]}
+        position={[
+          -norm.center.x * s * bodyWidth,
+          -norm.minY * s * bodyHeight - 0.55,
+          -norm.center.z * s * bodyWidth,
+        ]}
+      >
+        <primitive object={scene} />
+      </group>
+      <mesh position={[0, -0.8, 0]} castShadow receiveShadow>
+        <cylinderGeometry args={[0.36, 0.42, 0.5, 48]} />
+        <meshPhysicalMaterial color="#17171a" roughness={0.35} metalness={0.25} clearcoat={0.4} wireframe={wire} />
+      </mesh>
+      <mesh position={[0, -0.545, 0]} rotation={[Math.PI / 2, 0, 0]}>
+        <torusGeometry args={[0.37, 0.01, 12, 64]} />
+        <meshStandardMaterial color="#0a0a0a" emissive="#d8ff00" emissiveIntensity={1.4} wireframe={wire} />
+      </mesh>
+    </group>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  HUD performance reale                                              */
+/* ------------------------------------------------------------------ */
+
+function PerfHud({ hudRef }: { hudRef: React.RefObject<HTMLSpanElement | null> }) {
+  const acc = useRef({ t: 0, f: 0 });
+  useFrame((state, delta) => {
+    const a = acc.current;
+    a.t += delta;
+    a.f += 1;
+    if (a.t >= 0.5) {
+      const fps = Math.round(a.f / a.t);
+      const tri = state.gl.info.render.triangles;
+      if (hudRef.current) hudRef.current.textContent = `${fps} FPS · ${(tri / 1000).toFixed(1)}K TRI`;
+      a.t = 0;
+      a.f = 0;
+    }
+  });
+  return null;
+}
+
+function SafeEnv({ preset }: { preset: (typeof LIGHTS)[LightPreset]["env"] }) {
+  return (
+    <ModelBoundary fallback={null} onError={() => {}}>
+      <Suspense fallback={null}>
+        <Environment preset={preset} />
+      </Suspense>
+    </ModelBoundary>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/*  Fallback mannequin (offline / modalità stilizzata)                 */
+/* ------------------------------------------------------------------ */
 
 function GarmentMaterial({
   color,
@@ -26,7 +408,6 @@ function GarmentMaterial({
 
   useEffect(() => {
     if (!photo) return;
-
     let active = true;
     let texture: THREE.Texture | null = null;
     new THREE.TextureLoader().load(
@@ -46,7 +427,6 @@ function GarmentMaterial({
         if (active) console.error("Unable to load avatar garment photo:", photo, error);
       },
     );
-
     return () => {
       active = false;
       texture?.dispose();
@@ -224,11 +604,17 @@ function AvatarModel({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Defaults & opzioni                                                 */
+/* ------------------------------------------------------------------ */
+
 const DEFAULTS = {
   rotate: true,
   speed: 0.8,
   dist: 4.2,
   light: 2.4,
+  lightPreset: "studio" as LightPreset,
+  quality: "alta" as Quality,
   textures: true,
   wire: false,
   bg: "#f2f2ee",
@@ -237,6 +623,9 @@ const DEFAULTS = {
   hairStyle: "short" as HairStyle,
   bodyWidth: 1,
   bodyHeight: 1,
+  tintStrength: 0,
+  anim: "idle" as Anim,
+  playing: true,
 };
 
 const BGS = [
@@ -261,6 +650,14 @@ const HAIR_COLORS = [
   { v: "#b94f3b", l: "ROSSO" },
 ];
 
+const TINT_SWATCHES = ["#d8ff00", "#ff4fa3", "#4f7cff", "#ffb347", "#ff5e5e", "#3ddc84"];
+
+const URL_RE = /^(https?:\/\/.+\.(glb|gltf)(\?.*)?|blob:.+)$/i;
+
+/* ------------------------------------------------------------------ */
+/*  Viewer                                                             */
+/* ------------------------------------------------------------------ */
+
 export function AvatarViewer({
   topColor = "#1c1c1c",
   bottomColor = "#2e2e2e",
@@ -270,6 +667,7 @@ export function AvatarViewer({
   shoePhoto,
   height = 350,
   controls = false,
+  modelUrl,
 }: {
   topColor?: string;
   bottomColor?: string;
@@ -279,11 +677,14 @@ export function AvatarViewer({
   shoePhoto?: string | null;
   height?: number;
   controls?: boolean;
+  modelUrl?: string | null;
 }) {
   const [rotate, setRotate] = useState(DEFAULTS.rotate);
   const [speed, setSpeed] = useState(DEFAULTS.speed);
   const [dist, setDist] = useState(DEFAULTS.dist);
   const [light, setLight] = useState(DEFAULTS.light);
+  const [lightPreset, setLightPreset] = useState<LightPreset>(DEFAULTS.lightPreset);
+  const [quality, setQuality] = useState<Quality>(DEFAULTS.quality);
   const [textures, setTextures] = useState(DEFAULTS.textures);
   const [wire, setWire] = useState(DEFAULTS.wire);
   const [bg, setBg] = useState(DEFAULTS.bg);
@@ -292,21 +693,91 @@ export function AvatarViewer({
   const [hairStyle, setHairStyle] = useState<HairStyle>(DEFAULTS.hairStyle);
   const [bodyWidth, setBodyWidth] = useState(DEFAULTS.bodyWidth);
   const [bodyHeight, setBodyHeight] = useState(DEFAULTS.bodyHeight);
+  const [tint, setTint] = useState(topColor);
+  const [tintStrength, setTintStrength] = useState(DEFAULTS.tintStrength);
+  const [anim, setAnim] = useState<Anim>(DEFAULTS.anim);
+  const [playing, setPlaying] = useState(DEFAULTS.playing);
+  const [mode, setMode] = useState<Mode>(modelUrl ? "custom" : "soldier");
+  const [customUrl, setCustomUrl] = useState<string | null>(modelUrl ?? null);
+  const [urlDraft, setUrlDraft] = useState(modelUrl ?? "");
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [errMsg, setErrMsg] = useState<string | null>(null);
+
   const orbit = useRef<ComponentRef<typeof OrbitControls>>(null);
+  const glRef = useRef<THREE.WebGLRenderer | null>(null);
+  const hudRef = useRef<HTMLSpanElement | null>(null);
+  const blobRef = useRef<string | null>(null);
+  const { progress } = useProgress();
+
+  const activeUrl =
+    mode === "soldier" ? SOLDIER_URL : mode === "custom" ? customUrl : mode === "scan" ? HEAD_URL : null;
+  const showMannequin = mode === "mannequin" || status === "error" || (mode === "custom" && !customUrl);
+  const preset = LIGHTS[lightPreset];
+
+  const onReady = useCallback(() => setStatus("ready"), []);
+  const onError = useCallback((message: string) => {
+    setStatus("error");
+    setErrMsg(message);
+  }, []);
+
+  /* watchdog: se la rete non risponde, fallback senza bloccare la scena */
+  useEffect(() => {
+    if (mode === "mannequin" || (mode === "custom" && !customUrl)) return;
+    const t = window.setTimeout(() => setStatus((s) => (s === "loading" ? "error" : s)), 15000);
+    return () => window.clearTimeout(t);
+  }, [mode, activeUrl, customUrl, attempt]);
 
   useEffect(() => {
-    const controls = orbit.current;
-    if (!controls) return;
-    const direction = controls.object.position.clone().sub(controls.target).normalize();
-    controls.object.position.copy(controls.target.clone().add(direction.multiplyScalar(dist)));
-    controls.update();
+    const c = orbit.current;
+    if (!c) return;
+    const direction = c.object.position.clone().sub(c.target).normalize();
+    c.object.position.copy(c.target.clone().add(direction.multiplyScalar(dist)));
+    c.update();
   }, [dist]);
+
+  useEffect(
+    () => () => {
+      if (blobRef.current) URL.revokeObjectURL(blobRef.current);
+    },
+    [],
+  );
+
+  const changeMode = (v: Mode) => {
+    setMode(v);
+    setDist(v === "scan" ? 3.4 : 4.2);
+    setStatus(v === "mannequin" ? "ready" : "loading");
+    setErrMsg(null);
+  };
+
+  const retry = () => {
+    setAttempt((a) => a + 1);
+    setStatus("loading");
+    setErrMsg(null);
+  };
+
+  const loadCustom = (url: string, label?: string) => {
+    if (blobRef.current && blobRef.current !== url) {
+      URL.revokeObjectURL(blobRef.current);
+      blobRef.current = null;
+    }
+    if (url.startsWith("blob:")) blobRef.current = url;
+    setCustomUrl(url);
+    setUrlDraft(label ?? url);
+    setMode("custom");
+    setDist(4.2);
+    setStatus("loading");
+    setAttempt((a) => a + 1);
+    setErrMsg(null);
+  };
 
   const reset = () => {
     setRotate(DEFAULTS.rotate);
     setSpeed(DEFAULTS.speed);
     setDist(DEFAULTS.dist);
     setLight(DEFAULTS.light);
+    setLightPreset(DEFAULTS.lightPreset);
+    setQuality(DEFAULTS.quality);
     setTextures(DEFAULTS.textures);
     setWire(DEFAULTS.wire);
     setBg(DEFAULTS.bg);
@@ -315,19 +786,67 @@ export function AvatarViewer({
     setHairStyle(DEFAULTS.hairStyle);
     setBodyWidth(DEFAULTS.bodyWidth);
     setBodyHeight(DEFAULTS.bodyHeight);
+    setTint(topColor);
+    setTintStrength(DEFAULTS.tintStrength);
+    setAnim(DEFAULTS.anim);
+    setPlaying(DEFAULTS.playing);
+    setCustomUrl(modelUrl ?? null);
+    setUrlDraft(modelUrl ?? "");
+    setMode(modelUrl ? "custom" : "soldier");
+    setStatus("loading");
+    setErrMsg(null);
+    setAttempt((a) => a + 1);
     orbit.current?.reset();
   };
+
+  const randomize = () => {
+    const pick = <T,>(arr: readonly T[]) => arr[Math.floor(Math.random() * arr.length)];
+    setBg(pick(BGS).v);
+    setLightPreset(pick(Object.keys(LIGHTS) as LightPreset[]));
+    setTint(pick(TINT_SWATCHES));
+    setTintStrength(0.3 + Math.random() * 0.4);
+    setAnim(pick(["idle", "walk", "run"] as Anim[]));
+    setBodyWidth(0.9 + Math.random() * 0.25);
+    setBodyHeight(0.92 + Math.random() * 0.16);
+    setHairStyle(pick(["short", "long", "curly"] as HairStyle[]));
+    setSpeed(0.4 + Math.random() * 1.6);
+    setRotate(true);
+    setPlaying(true);
+  };
+
+  const exportPng = () => {
+    const gl = glRef.current;
+    if (!gl) return;
+    const a = document.createElement("a");
+    a.href = gl.domElement.toDataURL("image/png");
+    a.download = `avatar-${mode}-${Date.now()}.png`;
+    a.click();
+  };
+
+  const urlValid = URL_RE.test(urlDraft.trim());
+  const animDisabled = mode === "scan" || mode === "mannequin" || status === "error";
 
   return (
     <div className="avatar-wrap">
       <div className="avatar-canvas" style={{ height }}>
-        <Canvas shadows camera={{ position: [0, 0.85, 4.2], fov: 37 }} dpr={[1, 2]}>
+        <Canvas
+          shadows={quality === "alta"}
+          dpr={quality === "alta" ? [1, 2] : [1, 1.25]}
+          camera={{ position: [0, 0.85, 4.2], fov: 37 }}
+          gl={{ antialias: true, preserveDrawingBuffer: true, powerPreference: "high-performance" }}
+          onCreated={({ gl }) => {
+            glRef.current = gl;
+            gl.toneMapping = THREE.ACESFilmicToneMapping;
+            gl.toneMappingExposure = 1.05;
+          }}
+        >
           <color attach="background" args={[bg]} />
           <fog attach="fog" args={[bg, 7, 13]} />
-          <ambientLight intensity={0.8} />
+          <ambientLight intensity={preset.amb * (light / 2.4)} />
           <directionalLight
             position={[5, 8, 5]}
             intensity={light}
+            color={preset.key}
             castShadow
             shadow-mapSize-width={2048}
             shadow-mapSize-height={2048}
@@ -337,10 +856,61 @@ export function AvatarViewer({
             shadow-camera-top={5}
             shadow-camera-bottom={-5}
           />
-          <directionalLight position={[-3, 4, -3]} intensity={0.5} color="#b4c6e7" />
-          <pointLight position={[0, 3, 3]} intensity={0.8} color="#fff5e6" />
-          <Environment preset="city" />
-          <Suspense fallback={null}>
+          <directionalLight position={[-3, 4, -3]} intensity={0.7} color={preset.rim} />
+          <pointLight position={[0, 3, 3]} intensity={0.9} color={preset.fill} />
+          <SafeEnv key={lightPreset} preset={preset.env} />
+
+          {!showMannequin && (
+            <ModelBoundary key={`${mode}-${activeUrl}-${attempt}`} fallback={null} onError={onError}>
+              <Suspense fallback={null}>
+                {mode === "soldier" && (
+                  <RealisticFigure
+                    url={SOLDIER_URL}
+                    targetHeight={1.85}
+                    rotateY={Math.PI}
+                    anim={anim}
+                    playing={playing}
+                    textures={textures}
+                    wire={wire}
+                    tint={tint}
+                    tintStrength={tintStrength}
+                    bodyWidth={bodyWidth}
+                    bodyHeight={bodyHeight}
+                    onReady={onReady}
+                  />
+                )}
+                {mode === "custom" && customUrl && (
+                  <RealisticFigure
+                    url={customUrl}
+                    targetHeight={1.8}
+                    rotateY={0}
+                    anim={anim}
+                    playing={playing}
+                    textures={textures}
+                    wire={wire}
+                    tint={tint}
+                    tintStrength={tintStrength}
+                    bodyWidth={bodyWidth}
+                    bodyHeight={bodyHeight}
+                    onReady={onReady}
+                  />
+                )}
+                {mode === "scan" && (
+                  <ScanHead
+                    textures={textures}
+                    wire={wire}
+                    tint={tint}
+                    tintStrength={tintStrength}
+                    bodyWidth={bodyWidth}
+                    bodyHeight={bodyHeight}
+                    onReady={onReady}
+                  />
+                )}
+              </Suspense>
+            </ModelBoundary>
+          )}
+
+          {showMannequin && (
             <AvatarModel
               topColor={topColor}
               bottomColor={bottomColor}
@@ -355,8 +925,19 @@ export function AvatarViewer({
               bodyWidth={bodyWidth}
               bodyHeight={bodyHeight}
             />
-          </Suspense>
-          <ContactShadows position={[0, -1.08, 0]} opacity={0.4} scale={4} blur={2.5} frames={1} />
+          )}
+
+          <ContactShadows
+            key={`${mode}-${anim}-${wire}-${bodyWidth.toFixed(2)}-${bodyHeight.toFixed(2)}-${attempt}`}
+            position={[0, -1.07, 0]}
+            opacity={0.5}
+            scale={5}
+            blur={2.4}
+            far={2.2}
+            resolution={512}
+            frames={1}
+          />
+          <PerfHud hudRef={hudRef} />
           <OrbitControls
             ref={orbit}
             enablePan={false}
@@ -366,81 +947,323 @@ export function AvatarViewer({
             autoRotateSpeed={speed}
             minPolarAngle={Math.PI / 3}
             maxPolarAngle={Math.PI / 1.7}
-            minDistance={3.3}
-            maxDistance={5.2}
+            minDistance={2.4}
+            maxDistance={6.5}
           />
         </Canvas>
+
+        {status === "loading" && mode !== "mannequin" && (
+          <div className="av-overlay" role="status" aria-live="polite">
+            <div className="av-ring" />
+            <div className="av-pct">{progress > 0 ? `${Math.round(progress)}%` : "…"}</div>
+            <div className="av-oload">CARICAMENTO MODELLO REALE</div>
+          </div>
+        )}
+
+        {status === "error" && (
+          <div className="av-chip av-chip-error" title={errMsg ?? undefined}>
+            <span>MODELLO NON RAGGIUNGIBILE · FALLBACK ATTIVO</span>
+            {controls && (
+              <button type="button" className="av-retry" onClick={retry}>
+                RIPROVA
+              </button>
+            )}
+          </div>
+        )}
+
+        {controls && (
+          <>
+            <div className="av-chip av-chip-mode">{MODE_LABEL[mode]}</div>
+            <span className="av-hud" ref={hudRef}>
+              — FPS
+            </span>
+          </>
+        )}
       </div>
 
       {controls && (
         <div className="viewer-controls">
           <label className="vc-item">
+            <span>MODELLO</span>
+            <select aria-label="Modello avatar" value={mode} onChange={(e) => changeMode(e.target.value as Mode)}>
+              <option value="soldier">FIGURA PBR</option>
+              <option value="scan">SCAN VOLTO</option>
+              <option value="mannequin">MANNEQUIN</option>
+              <option value="custom" disabled={!customUrl}>
+                CUSTOM GLB
+              </option>
+            </select>
+          </label>
+
+          <label className="vc-item">
+            <span>ANIMAZIONE</span>
+            <select
+              aria-label="Animazione"
+              value={anim}
+              disabled={animDisabled}
+              onChange={(e) => setAnim(e.target.value as Anim)}
+            >
+              <option value="idle">IDLE</option>
+              <option value="walk">WALK</option>
+              <option value="run">RUN</option>
+            </select>
+          </label>
+
+          <label className="vc-item">
+            <span>PLAY</span>
+            <button
+              type="button"
+              className={`vc-toggle ${playing ? "on" : ""}`}
+              disabled={animDisabled}
+              onClick={() => setPlaying((v) => !v)}
+              aria-pressed={playing}
+            >
+              {playing ? "ON" : "OFF"}
+            </button>
+          </label>
+
+          <label className="vc-item">
+            <span>QUALITÀ</span>
+            <select aria-label="Qualità rendering" value={quality} onChange={(e) => setQuality(e.target.value as Quality)}>
+              <option value="alta">ALTA</option>
+              <option value="eco">ECO</option>
+            </select>
+          </label>
+
+          <label className="vc-item">
+            <span>PRESET LUCE</span>
+            <select
+              aria-label="Preset illuminazione"
+              value={lightPreset}
+              onChange={(e) => setLightPreset(e.target.value as LightPreset)}
+            >
+              {(Object.keys(LIGHTS) as LightPreset[]).map((k) => (
+                <option key={k} value={k}>
+                  {LIGHTS[k].label}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          <label className="vc-item">
+            <span>LUCE {light.toFixed(1)}</span>
+            <input
+              aria-label="Intensità luce"
+              type="range"
+              min={0.5}
+              max={3.5}
+              step={0.1}
+              value={light}
+              onChange={(e) => setLight(Number(e.target.value))}
+            />
+          </label>
+
+          <label className="vc-item">
             <span>ROTAZIONE</span>
-            <button type="button" className={`vc-toggle ${rotate ? "on" : ""}`} onClick={() => setRotate((value) => !value)} aria-pressed={rotate}>
+            <button
+              type="button"
+              className={`vc-toggle ${rotate ? "on" : ""}`}
+              onClick={() => setRotate((v) => !v)}
+              aria-pressed={rotate}
+            >
               {rotate ? "ON" : "OFF"}
             </button>
           </label>
+
           <label className="vc-item">
             <span>VELOCITÀ {speed.toFixed(1)}</span>
-            <input aria-label="Velocità rotazione" type="range" min={0.2} max={3} step={0.1} value={speed} onChange={(event) => setSpeed(Number(event.target.value))} />
+            <input
+              aria-label="Velocità rotazione"
+              type="range"
+              min={0.2}
+              max={3}
+              step={0.1}
+              value={speed}
+              onChange={(e) => setSpeed(Number(e.target.value))}
+            />
           </label>
+
           <label className="vc-item">
             <span>DISTANZA {dist.toFixed(1)}</span>
-            <input aria-label="Distanza avatar" type="range" min={3.3} max={5.2} step={0.1} value={dist} onChange={(event) => setDist(Number(event.target.value))} />
+            <input
+              aria-label="Distanza camera"
+              type="range"
+              min={2.4}
+              max={6.5}
+              step={0.1}
+              value={dist}
+              onChange={(e) => setDist(Number(e.target.value))}
+            />
           </label>
-          <label className="vc-item">
-            <span>LUCE {light.toFixed(1)}</span>
-            <input aria-label="Intensità luce" type="range" min={0.5} max={3.5} step={0.1} value={light} onChange={(event) => setLight(Number(event.target.value))} />
-          </label>
+
           <label className="vc-item">
             <span>ALTEZZA {bodyHeight.toFixed(2)}</span>
-            <input aria-label="Altezza avatar" type="range" min={0.88} max={1.12} step={0.01} value={bodyHeight} onChange={(event) => setBodyHeight(Number(event.target.value))} />
+            <input
+              aria-label="Altezza avatar"
+              type="range"
+              min={0.88}
+              max={1.12}
+              step={0.01}
+              value={bodyHeight}
+              onChange={(e) => setBodyHeight(Number(e.target.value))}
+            />
           </label>
+
           <label className="vc-item">
             <span>FISICITÀ {bodyWidth.toFixed(2)}</span>
-            <input aria-label="Fisicità avatar" type="range" min={0.82} max={1.2} step={0.01} value={bodyWidth} onChange={(event) => setBodyWidth(Number(event.target.value))} />
+            <input
+              aria-label="Fisicità avatar"
+              type="range"
+              min={0.82}
+              max={1.2}
+              step={0.01}
+              value={bodyWidth}
+              onChange={(e) => setBodyWidth(Number(e.target.value))}
+            />
           </label>
-          <label className="vc-item">
-            <span>PELLE</span>
-            <select aria-label="Tonalità della pelle" value={skin} onChange={(event) => setSkin(event.target.value)}>
-              {SKIN_TONES.map((tone) => <option key={tone.v} value={tone.v}>{tone.l}</option>)}
-            </select>
-          </label>
-          <label className="vc-item">
-            <span>CAPELLI</span>
-            <select aria-label="Stile dei capelli" value={hairStyle} onChange={(event) => setHairStyle(event.target.value as HairStyle)}>
-              <option value="short">CORTI</option>
-              <option value="long">LUNGHI</option>
-              <option value="curly">RICCI</option>
-            </select>
-          </label>
-          <label className="vc-item">
-            <span>COLORE CAPELLI</span>
-            <select aria-label="Colore dei capelli" value={hair} onChange={(event) => setHair(event.target.value)}>
-              {HAIR_COLORS.map((tone) => <option key={tone.v} value={tone.v}>{tone.l}</option>)}
-            </select>
-          </label>
+
+          {mode !== "mannequin" && (
+            <>
+              <label className="vc-item">
+                <span>TINTA OUTFIT</span>
+                <input aria-label="Tinta outfit" type="color" value={tint} onChange={(e) => setTint(e.target.value)} />
+              </label>
+              <label className="vc-item">
+                <span>INTENSITÀ {tintStrength.toFixed(2)}</span>
+                <input
+                  aria-label="Intensità tinta"
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={tintStrength}
+                  onChange={(e) => setTintStrength(Number(e.target.value))}
+                />
+              </label>
+            </>
+          )}
+
+          {mode === "mannequin" && (
+            <>
+              <label className="vc-item">
+                <span>PELLE</span>
+                <select aria-label="Tonalità della pelle" value={skin} onChange={(e) => setSkin(e.target.value)}>
+                  {SKIN_TONES.map((t) => (
+                    <option key={t.v} value={t.v}>
+                      {t.l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="vc-item">
+                <span>CAPELLI</span>
+                <select aria-label="Stile dei capelli" value={hairStyle} onChange={(e) => setHairStyle(e.target.value as HairStyle)}>
+                  <option value="short">CORTI</option>
+                  <option value="long">LUNGHI</option>
+                  <option value="curly">RICCI</option>
+                </select>
+              </label>
+              <label className="vc-item">
+                <span>COLORE CAPELLI</span>
+                <select aria-label="Colore dei capelli" value={hair} onChange={(e) => setHair(e.target.value)}>
+                  {HAIR_COLORS.map((t) => (
+                    <option key={t.v} value={t.v}>
+                      {t.l}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
+
           <label className="vc-item">
             <span>TEXTURE</span>
-            <button type="button" className={`vc-toggle ${textures ? "on" : ""}`} onClick={() => setTextures((value) => !value)} aria-pressed={textures}>
-              {textures ? "ON" : "OFF"}
+            <button
+              type="button"
+              className={`vc-toggle ${textures ? "on" : ""}`}
+              onClick={() => setTextures((v) => !v)}
+              aria-pressed={textures}
+            >
+              {textures ? "PBR" : "CLAY"}
             </button>
           </label>
+
           <label className="vc-item">
             <span>WIREFRAME</span>
-            <button type="button" className={`vc-toggle ${wire ? "on" : ""}`} onClick={() => setWire((value) => !value)} aria-pressed={wire}>
+            <button
+              type="button"
+              className={`vc-toggle ${wire ? "on" : ""}`}
+              onClick={() => setWire((v) => !v)}
+              aria-pressed={wire}
+            >
               {wire ? "ON" : "OFF"}
             </button>
           </label>
+
           <label className="vc-item">
             <span>SFONDO</span>
-            <select aria-label="Sfondo avatar" value={bg} onChange={(event) => setBg(event.target.value)}>
-              {BGS.map((background) => <option key={background.v} value={background.v}>{background.l}</option>)}
+            <select aria-label="Sfondo avatar" value={bg} onChange={(e) => setBg(e.target.value)}>
+              {BGS.map((b) => (
+                <option key={b.v} value={b.v}>
+                  {b.l}
+                </option>
+              ))}
             </select>
           </label>
-          <button type="button" className="btn btn-primary vc-reset" onClick={reset}>RESET</button>
+
+          <div className="vc-item vc-url">
+            <span>GLB URL</span>
+            <input
+              aria-label="URL modello GLB"
+              type="text"
+              placeholder="https://models.readyplayer.me/….glb"
+              value={urlDraft}
+              onChange={(e) => setUrlDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && urlValid) loadCustom(urlDraft.trim());
+              }}
+            />
+            <button type="button" className="vc-btn" disabled={!urlValid} onClick={() => loadCustom(urlDraft.trim())}>
+              CARICA
+            </button>
+          </div>
+
+          <label className="vc-item vc-file">
+            <span>DA FILE</span>
+            <span className="vc-filebtn">
+              SFOGLIA .GLB…
+              <input
+                type="file"
+                accept=".glb,model/gltf-binary"
+                onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  if (f) loadCustom(URL.createObjectURL(f), f.name);
+                  e.target.value = "";
+                }}
+              />
+            </span>
+          </label>
+
+          <div className="vc-hint">
+            Per un avatar fotorealistico identico a una persona vera: genera un GLB con Ready Player Me o Avaturn (da
+            selfie) e incollalo qui, oppure passa la prop <code>modelUrl</code>.
+          </div>
+
+          <div className="vc-actions">
+            <button type="button" className="btn btn-primary vc-reset" onClick={reset}>
+              RESET
+            </button>
+            <button type="button" className="vc-btn vc-random" onClick={randomize}>
+              RANDOM
+            </button>
+            <button type="button" className="vc-btn vc-export" onClick={exportPng}>
+              ESPORTA PNG
+            </button>
+          </div>
         </div>
       )}
     </div>
   );
 }
+
+export default AvatarViewer;
