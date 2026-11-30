@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GARMENT_BUCKET } from "@/lib/garment-utils";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES } from "@/types/wardrobe";
+import type { Garment } from "@/types/wardrobe";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 const clean = (v: unknown) => String(v ?? "").trim();
-function withUrl(supabase: any, g: any) {
+function withUrl(supabase: SupabaseClient, g: Garment | null) {
   if (!g) return g;
   const base = g.image_path ? supabase.storage.from(GARMENT_BUCKET).getPublicUrl(g.image_path).data.publicUrl : null;
   return { ...g, image_url: base ? `${base}?v=${encodeURIComponent(g.updated_at ?? "")}` : null };
@@ -19,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const { data, error } = await supabase.from("garments").select("*").eq("id", id).eq("user_id", user.id).single();
     if (error || !data) return NextResponse.json({ error: "Capo non trovato" }, { status: 404 });
     return NextResponse.json({ garment: withUrl(supabase, data) });
-  } catch (e: any) { console.error("💥 [GET garment:id]", e?.message); return NextResponse.json({ error: e?.message }, { status: 500 }); }
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [GET garment:id]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -42,9 +44,9 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     for (const k of ["name", "brand", "color", "color_hex", "notes"] as const)
       if (fields[k] !== undefined) { const v = clean(fields[k]); patch[k] = k === "name" || k === "color" ? v : v === "" ? null : v; }
     if (patch.name === "" || patch.color === "") return NextResponse.json({ error: "Nome e colore non possono essere vuoti." }, { status: 400 });
-    if (fields.category !== undefined) { const v = clean(fields.category); if (!GARMENT_CATEGORIES.includes(v as any)) return NextResponse.json({ error: "Categoria non valida" }, { status: 400 }); patch.category = v; }
-    if (fields.fit !== undefined) { const v = clean(fields.fit); if (!GARMENT_FITS.includes(v as any)) return NextResponse.json({ error: "Fit non valido" }, { status: 400 }); patch.fit = v; }
-    if (fields.laundry_status !== undefined) { const v = clean(fields.laundry_status); if (!LAUNDRY_STATUSES.includes(v as any)) return NextResponse.json({ error: "Stato non valido" }, { status: 400 }); patch.laundry_status = v; }
+    if (fields.category !== undefined) { const v = clean(fields.category); if (!GARMENT_CATEGORIES.includes(v as (typeof GARMENT_CATEGORIES)[number])) return NextResponse.json({ error: "Categoria non valida" }, { status: 400 }); patch.category = v; }
+    if (fields.fit !== undefined) { const v = clean(fields.fit); if (!GARMENT_FITS.includes(v as (typeof GARMENT_FITS)[number])) return NextResponse.json({ error: "Fit non valido" }, { status: 400 }); patch.fit = v; }
+    if (fields.laundry_status !== undefined) { const v = clean(fields.laundry_status); if (!LAUNDRY_STATUSES.includes(v as (typeof LAUNDRY_STATUSES)[number])) return NextResponse.json({ error: "Stato non valido" }, { status: 400 }); patch.laundry_status = v; }
 
     if (photo) {
       if (photo.size > 5 * 1024 * 1024) return NextResponse.json({ error: "Foto troppo grande (max 5 MB)" }, { status: 400 });
@@ -63,7 +65,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     if (error || !data) { console.error("❌ [PATCH garment] DB:", error?.message, error?.code); return NextResponse.json({ error: error?.message ?? "Capo non trovato" }, { status: error ? 500 : 404 }); }
     console.log("✅ [PATCH garment] aggiornato:", id, Object.keys(patch).join(","));
     return NextResponse.json({ garment: withUrl(supabase, data) });
-  } catch (e: any) { console.error("💥 [PATCH garment]", e?.message); return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 }); }
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [PATCH garment]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }
 
 export async function DELETE(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -76,5 +78,5 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     if (error) { console.error("❌ [DELETE garment]", error.message); return NextResponse.json({ error: error.message }, { status: 500 }); }
     console.log("✅ [DELETE garment] eliminato:", id, "(foto conservata per undo)");
     return NextResponse.json({ ok: true, id });
-  } catch (e: any) { console.error("💥 [DELETE garment]", e?.message); return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 }); }
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [DELETE garment]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }

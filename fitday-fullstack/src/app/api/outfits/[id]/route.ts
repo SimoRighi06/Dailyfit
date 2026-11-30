@@ -11,5 +11,5 @@ export async function DELETE(_req: Request, { params }: { params: Promise<{ id: 
     if (error) { console.error("❌ [DELETE outfit]", error.message); return NextResponse.json({ error: error.message }, { status: 500 }); }
     console.log("✅ [DELETE outfit] eliminato:", id);
     return NextResponse.json({ ok: true, id });
-  } catch (e: any) { console.error("💥 [DELETE outfit]", e?.message); return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 }); }
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [DELETE outfit]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }

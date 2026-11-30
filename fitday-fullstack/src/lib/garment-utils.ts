@@ -1,4 +1,4 @@
-import type { Garment, LaundryStatus } from "@/types/wardrobe";
+import type { Garment, LaundryStatus, Outfit } from "@/types/wardrobe";
 
 export const GARMENT_BUCKET = "garments";
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -35,8 +35,17 @@ export const LAUNDRY_META: Record<LaundryStatus, { it: string; en: string; pill:
   drying:  { it: "IN ASCIUGATURA",en: "DRYING",  pill: "pill-amber" },
 };
 
-export async function safeJson(res: Response): Promise<any> {
+export type ApiJsonPayload = {
+  garment?: Garment;
+  garments?: Garment[];
+  outfit?: Outfit;
+  outfits?: Outfit[];
+  error?: string;
+  missing?: string[];
+};
+
+export async function safeJson(res: Response): Promise<ApiJsonPayload | null> {
   const text = await res.text();
-  try { return JSON.parse(text); }
+  try { return JSON.parse(text) as ApiJsonPayload; }
   catch { console.error("⚠️ Risposta non-JSON →", res.status, text.slice(0, 300)); return null; }
 }

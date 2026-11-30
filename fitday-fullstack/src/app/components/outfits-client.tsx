@@ -45,6 +45,7 @@ export function OutfitsClient() {
     setHistLoading(false);
   }, []);
 
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); void loadHist(); }, [load, loadHist]);
 
   async function generate() {
@@ -53,7 +54,7 @@ export function OutfitsClient() {
     const p = await safeJson(res);
     console.log("📥 [outfits] generate →", res.status, p?.outfit?.title ?? p?.error);
     if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError"));
-    else { setOutfit(p.outfit); setMessage(p.missing?.length ? t("outfits.missing", { items: localizeMissingItems(p.missing, t) }) : t("outfits.ready")); void loadHist(); }
+    else { setOutfit(p?.outfit ?? null); setMessage(p?.missing?.length ? t("outfits.missing", { items: localizeMissingItems(p.missing, t) }) : t("outfits.ready")); void loadHist(); }
     setGenerating(false);
   }
 
@@ -62,22 +63,25 @@ export function OutfitsClient() {
     const res = await fetch(`/api/garments/${g.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ laundry_status: next }) });
     const p = await safeJson(res);
     if (!res.ok || !p?.garment) { setMessage(p?.error ?? `Errore stato (${res.status})`); return; }
-    setOutfit(prev => prev ? { ...prev, items: (prev.items ?? []).map(x => x.id === g.id ? p.garment : x) } : prev);
-    setHist(prev => prev.map(o => ({ ...o, items: (o.items ?? []).map(x => x.id === g.id ? p.garment : x) })));
+    const updated = p.garment;
+    setOutfit(prev => prev ? { ...prev, items: (prev.items ?? []).map(x => x.id === g.id ? updated : x) } : prev);
+    setHist(prev => prev.map(o => ({ ...o, items: (o.items ?? []).map(x => x.id === g.id ? updated : x) })));
     setMessage(`${g.name}: ${language === "it" ? LAUNDRY_META[next as "clean" | "dirty"].it : LAUNDRY_META[next as "clean" | "dirty"].en}`);
   }
 
   const byDate = useMemo(() => new Map(hist.map(o => [o.outfit_date, o])), [hist]);
   const selected = (selDate ? byDate.get(selDate) : null) ?? hist[0] ?? null;
   const now = new Date();
+  const calendarYear = now.getFullYear();
+  const calendarMonth = now.getMonth();
   const month = useMemo(() => {
-    const y = now.getFullYear(), m = now.getMonth();
+    const y = calendarYear, m = calendarMonth;
     const first = new Date(y, m, 1); const days = new Date(y, m + 1, 0).getDate();
     const lead = (first.getDay() + 6) % 7;
     const cells: (string | null)[] = Array(lead).fill(null);
     for (let d = 1; d <= days; d++) cells.push(`${y}-${String(m + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`);
     return cells;
-  }, [now.getFullYear(), now.getMonth()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [calendarYear, calendarMonth]);
 
   async function reuse(o: Outfit) {
     setBusy(true);
@@ -150,7 +154,10 @@ export function OutfitsClient() {
                 return (
                   <div className="outfit-item" key={g.id}>
                     <div className="outfit-swatch" style={{ background: `${colorHex(g.color_hex ?? g.color)}22`, overflow: "hidden" }}>
-                      {url ? <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g.category)}</span>}
+                      {url ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g.category)}</span>}
                     </div>
                     <div style={{ flex: 1 }}><div className="garment-name">{g.name}</div><div className="garment-meta">{g.brand || t(categoryTranslationKey(g.category))} · {g.color} · {t(fitTranslationKey(g.fit))}</div></div>
                     <button className={`btn ${g.laundry_status === "clean" ? "btn-primary" : ""}`} style={{ padding: "8px 12px", fontSize: 10 }} onClick={() => toggleLaundry(g)}>
@@ -189,7 +196,10 @@ export function OutfitsClient() {
                   <span className="hist-thumbs">
                     {(o.items ?? []).slice(0, 4).map(g => {
                       const u = garmentImageUrl(g);
-                      return <i key={g.id} style={{ background: `${colorHex(g.color_hex ?? g.color)}33` }}>{u ? <img src={u} alt="" /> : categoryInitials(g.category)}</i>;
+                      return <i key={g.id} style={{ background: `${colorHex(g.color_hex ?? g.color)}33` }}>{u ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={u} alt="" />
+                      ) : categoryInitials(g.category)}</i>;
                     })}
                   </span>
                   <span className="garment-meta">{(o.items ?? []).length} {L("capi", "pieces", "Teile")}</span>
@@ -216,7 +226,10 @@ export function OutfitsClient() {
                   const u = garmentImageUrl(g);
                   return (
                     <div className="outfit-item" key={g.id}>
-                      <div className="outfit-swatch" style={{ background: `${colorHex(g.color_hex ?? g.color)}22`, overflow: "hidden" }}>{u ? <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g.category)}</span>}</div>
+                      <div className="outfit-swatch" style={{ background: `${colorHex(g.color_hex ?? g.color)}22`, overflow: "hidden" }}>{u ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                      ) : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g.category)}</span>}</div>
                       <div style={{ flex: 1 }}><div className="garment-name">{g.name}</div><div className="garment-meta">{g.brand || g.category} · {g.color}</div></div>
                       <span className={`pill ${LAUNDRY_META[g.laundry_status].pill}`}>{language === "it" ? LAUNDRY_META[g.laundry_status].it : LAUNDRY_META[g.laundry_status].en}</span>
                     </div>

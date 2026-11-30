@@ -1,13 +1,18 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { GARMENT_BUCKET } from "@/lib/garment-utils";
+import type { Garment, Outfit } from "@/types/wardrobe";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
-function withUrl(supabase: any, g: any) {
+function withUrl(supabase: SupabaseClient, g: Garment | null) {
   if (!g) return g;
   const base = g.image_path ? supabase.storage.from(GARMENT_BUCKET).getPublicUrl(g.image_path).data.publicUrl : null;
   return { ...g, image_url: base ? `${base}?v=${encodeURIComponent(g.updated_at ?? "")}` : null };
 }
-const mapOutfit = (supabase: any, o: any) => ({ ...o, items: (o.outfit_items ?? []).map((oi: any) => withUrl(supabase, oi.garments)).filter(Boolean) });
+const mapOutfit = (supabase: SupabaseClient, o: Outfit & { outfit_items?: { garments: Garment | null }[] }) => ({
+  ...o,
+  items: (o.outfit_items ?? []).map((oi) => withUrl(supabase, oi.garments)).filter((g) => g !== null),
+});
 
 export async function GET() {
   try {
@@ -19,8 +24,8 @@ export async function GET() {
       .eq("user_id", user.id).order("outfit_date", { ascending: false });
     if (error) { console.error("❌ [GET outfits]", error.message, error.code); return NextResponse.json({ error: error.message }, { status: 500 }); }
     console.log("✅ [GET outfits]", data?.length ?? 0, "look nello storico");
-    return NextResponse.json({ outfits: (data ?? []).map((o: any) => mapOutfit(supabase, o)) });
-  } catch (e: any) { console.error("💥 [GET outfits]", e?.message); return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 }); }
+    return NextResponse.json({ outfits: (data ?? []).map((o) => mapOutfit(supabase, o as Outfit & { outfit_items?: { garments: Garment | null }[] })) });
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [GET outfits]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }
 
 export async function POST(request: Request) {
@@ -48,6 +53,6 @@ export async function POST(request: Request) {
     const { error: iErr } = await supabase.from("outfit_items").insert(ids.map(id => ({ outfit_id: outfit.id, garment_id: id })));
     if (iErr) { console.error("❌ [POST outfits] items:", iErr.message); return NextResponse.json({ error: iErr.message }, { status: 500 }); }
     console.log("✅ [POST outfits] salvato:", outfit.id, date);
-    return NextResponse.json({ outfit: { ...outfit, items: garments.map((g: any) => withUrl(supabase, g)) } });
-  } catch (e: any) { console.error("💥 [POST outfits]", e?.message); return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 }); }
+    return NextResponse.json({ outfit: { ...outfit, items: garments.map((g) => withUrl(supabase, g as Garment)) } });
+  } catch (e: unknown) { const message = e instanceof Error ? e.message : "Errore interno"; console.error("💥 [POST outfits]", message); return NextResponse.json({ error: message }, { status: 500 }); }
 }

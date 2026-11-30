@@ -253,6 +253,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const saved = window.localStorage.getItem("fitday-language");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (isLanguage(saved)) setLanguageState(saved);
   }, []);
 

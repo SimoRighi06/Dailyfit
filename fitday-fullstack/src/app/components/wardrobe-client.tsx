@@ -36,6 +36,7 @@ export function WardrobeClient() {
     } catch (err) { setError(err instanceof Error ? err.message : t("wardrobe.unexpectedError")); }
     finally { setLoading(false); }
   }, [t]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   async function addGarment(event: FormEvent<HTMLFormElement>) {
@@ -100,7 +101,10 @@ export function WardrobeClient() {
         <div className="filter-row" style={{ marginBottom: 20 }}>{categories.map((item) => <button key={item} className={`filter-chip ${filter === item ? "active" : ""}`} onClick={() => setFilter(item)}>{t(categoryTranslationKey(item))}</button>)}</div>
         {loading ? <div className="loading">{t("wardrobe.loading")}</div> : visible.length === 0 ? <div className="empty-state"><div className="empty-icon"><Shirt size={20}/></div><div className="card-title">{t("wardrobe.noResults")}</div><p className="small">{t("wardrobe.noResultsText")}</p><button className="btn btn-primary" style={{ marginTop: 10 }} onClick={() => setShowForm(true)}><Plus size={13}/> {t("wardrobe.add")}</button></div> : <div className="garment-grid">{visible.map((g) => <article className="garment-card" key={g.id}>
           <div className="garment-art" style={{ background: `${g.color_hex ?? "#a8ad9f"}20` }}>
-            {g.image_url ? <img src={g.image_url} alt={g.name} style={{ width: "100%", height: "100%", objectFit: "cover" }}/> : <span className="garment-symbol">{categoryIcon[g.category] ?? "✳️"}</span>}
+            {g.image_url ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={g.image_url} alt={g.name} style={{ width: "100%", height: "100%", objectFit: "cover" }}/>
+            ) : <span className="garment-symbol">{categoryIcon[g.category] ?? "✳️"}</span>}
             <span className={`pill ${statusClass[g.laundry_status]}`} style={{ position: "absolute", left: 8, top: 8 }}>{t(statusTranslationKey(g.laundry_status))}</span>
             <button className="btn btn-quiet" style={{ position: "absolute", right: 7, top: 7, padding: 6 }} aria-label={t("wardrobe.delete")} onClick={() => remove(g)}><Trash2 size={12}/></button>
           </div>

@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     }
 
     if (outfit) {
-      const items = outfit.outfit_items?.map((oi: any) => oi.garments).filter(Boolean) ?? [];
+      const items = outfit.outfit_items?.map((oi: { garments: unknown }) => oi.garments).filter(Boolean) ?? [];
       console.log(`✅ [GET /api/outfits/today] trovato outfit: ${outfit.title}, ${items.length} capi`);
       return NextResponse.json({ outfit: { ...outfit, items } });
     }
@@ -64,8 +64,9 @@ export async function GET(request: Request) {
 
     console.log(`✅ [GET /api/outfits/today] generato al volo: ${generatedOutfit.items.length} capi`);
     return NextResponse.json({ outfit: generatedOutfit });
-  } catch (e: any) {
-    console.error("💥 [GET /api/outfits/today] errore fatale:", e?.message);
-    return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : "Errore interno";
+    console.error("💥 [GET /api/outfits/today] errore fatale:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

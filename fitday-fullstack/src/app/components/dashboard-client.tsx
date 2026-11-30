@@ -101,8 +101,9 @@ export function DashboardClient() {
       });
       const payload = await safeJson(response);
       console.log("📥 [dashboard] generate →", response.status, payload?.outfit?.title ?? payload?.error);
+      if (!payload) throw new Error(t("dashboard.generateError"));
       if (!response.ok) throw new Error(payload?.error ?? t("dashboard.generateError"));
-      setOutfit(payload.outfit);
+      setOutfit(payload.outfit ?? null);
       if (payload.missing?.length) {
         setMessage(t("dashboard.missing", { items: localizeMissingItems(payload.missing, t) }));
       } else {

@@ -25,6 +25,7 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
 
   useEffect(() => {
     if (!garment) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setEditing(false); setConfirmDel(false); setError(""); setNewPhoto(null); setRemovePhoto(false);
     setName(garment.name); setCategory(garment.category); setBrand(garment.brand ?? "");
     setColor(garment.color); setHex(garment.color_hex ?? colorHex(garment.color)); setFit(garment.fit); setNotes(garment.notes ?? "");
@@ -82,7 +83,7 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
       console.log("📥 [drawer] PATCH →", res.status, payload?.garment?.id ?? payload?.error);
       if (!res.ok || !payload?.garment) throw new Error(payload?.error ?? `Errore salvataggio (${res.status})`);
       onSaved(payload.garment); setEditing(false); setNewPhoto(null); setRemovePhoto(false); setPreview(garmentImageUrl(payload.garment));
-    } catch (err: any) { setError(err?.message ?? "Errore inatteso"); console.error("💥 [drawer] save:", err); }
+    } catch (err: unknown) { setError(err instanceof Error ? err.message : "Errore inatteso"); console.error("💥 [drawer] save:", err); }
     finally { setBusy(false); }
   }
 
@@ -113,7 +114,10 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
         </header>
 
         <div className="drawer-photo" style={{ background: `${colorHex(garment.color_hex ?? garment.color)}22` }}>
-          {photo ? <img src={photo} alt={garment.name} /> : <span className="drawer-initials">{categoryInitials(garment.category)}</span>}
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={photo} alt={garment.name} />
+          ) : <span className="drawer-initials">{categoryInitials(garment.category)}</span>}
           {editing && (
             <label className="drawer-photo-btn">
               <ImagePlus size={13} /> {photo ? "CAMBIA FOTO" : "AGGIUNGI FOTO"}

@@ -21,6 +21,7 @@ export default function AvatarPage() {
     if (res.ok) setOutfit(p?.outfit ?? null);
     setLoading(false);
   }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
   const items = (outfit?.items ?? []) as Garment[];
@@ -33,7 +34,7 @@ export default function AvatarPage() {
       action={<Link className="btn btn-primary" href="/outfits">VAI AI LOOK <ArrowUpRight size={13} /></Link>}>
       <div className="stack">
         <section className="card" style={{ boxShadow: "var(--shadow-lg)" }}>
-          {loading ? <div className="loading" style={{ padding: 24 }}>Vesto l'avatar…</div> : (
+          {loading ? <div className="loading" style={{ padding: 24 }}>Vesto l&apos;avatar…</div> : (
             <AvatarViewer controls height={480}
               topColor={colorHex(top?.color_hex ?? top?.color)} bottomColor={colorHex(bottom?.color_hex ?? bottom?.color)} shoeColor={colorHex(shoes?.color_hex ?? shoes?.color)}
               topPhoto={garmentImageUrl(top)} bottomPhoto={garmentImageUrl(bottom)} shoePhoto={garmentImageUrl(shoes)} />
@@ -45,13 +46,16 @@ export default function AvatarPage() {
             {[top, bottom, shoes].filter(Boolean).map(g => (
               <div className="outfit-item" key={g!.id}>
                 <div className="outfit-swatch" style={{ background: `${colorHex(g!.color_hex ?? g!.color)}22` }}>
-                  {garmentImageUrl(g) ? <img src={garmentImageUrl(g)!} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g!.category)}</span>}
+                  {garmentImageUrl(g) ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img src={garmentImageUrl(g)!} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  ) : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g!.category)}</span>}
                 </div>
                 <div style={{ flex: 1 }}><div className="garment-name">{g!.name}</div><div className="garment-meta">{g!.brand || g!.category} · {g!.color} · {garmentImageUrl(g) ? "FOTO 3D ATTIVA" : "COLORE"}</div></div>
                 <Link className="btn btn-quiet" href={`/wardrobe?g=${g!.id}`}>DETTAGLIO</Link>
               </div>
             ))}
-            {items.length === 0 && !loading && <div className="empty-state"><div className="card-title">Nessun look oggi</div><p className="small">Genera un outfit per vestire l'avatar.</p><Link className="btn btn-primary" style={{ marginTop: 10 }} href="/outfits">GENERA LOOK</Link></div>}
+            {items.length === 0 && !loading && <div className="empty-state"><div className="card-title">Nessun look oggi</div><p className="small">Genera un outfit per vestire l&apos;avatar.</p><Link className="btn btn-primary" style={{ marginTop: 10 }} href="/outfits">GENERA LOOK</Link></div>}
           </div>
         </section>
       </div>

@@ -135,8 +135,9 @@ export async function POST(request: Request) {
       outfit: { ...newOutfit, items: selectedItems }, 
       missing: [] 
     });
-  } catch (e: any) {
-    console.error("💥 [POST /api/outfits/generate] errore fatale:", e?.message);
-    return NextResponse.json({ error: e?.message ?? "Errore interno" }, { status: 500 });
+  } catch (e: unknown) {
+    const message = e instanceof Error ? e.message : "Errore interno";
+    console.error("💥 [POST /api/outfits/generate] errore fatale:", message);
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
