@@ -127,7 +127,7 @@ export function DashboardClient() {
   return (
     <AppShell
       variant="home"
-      title={`${greeting}.`}
+      title="vestiti, mostra chi sei"
       eyebrow={`${weekday.charAt(0).toUpperCase() + weekday.slice(1)} · ${t("dashboard.eyebrow")}`}
       action={<Link className="btn btn-primary" href="/wardrobe"><Plus size={14} /> {t("dashboard.addGarment")}</Link>}
     >
