@@ -215,6 +215,8 @@ const messages = {
   "login.email": ["Email", "E-Mail", "Email"],
   "login.password": ["Password", "Passwort", "Password"],
   "login.passwordHint": ["Almeno 8 caratteri", "Mindestens 8 Zeichen", "At least 8 characters"],
+  "login.showPassword": ["Mostra password", "Passwort anzeigen", "Show password"],
+  "login.hidePassword": ["Nascondi password", "Passwort verbergen", "Hide password"],
   "login.wait": ["Attendi…", "Bitte warten…", "Please wait…"],
   "login.signIn": ["Accedi", "Anmelden", "Sign in"],
   "login.signUp": ["Crea account", "Konto erstellen", "Create account"],

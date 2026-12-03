@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
 import { useSessionUser } from "@/lib/use-session";
@@ -10,6 +11,7 @@ export default function ResetPasswordPage() {
   const { t } = useI18n();
   const { user, ready } = useSessionUser();
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -53,7 +55,13 @@ export default function ResetPasswordPage() {
           <form onSubmit={submit} className="login-form">
             <div className="field">
               <label htmlFor="new-password">{t("reset.newPassword")}</label>
-              <input className="input" id="new-password" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login.passwordHint")} />
+              <div className="password-input-control">
+                <input className="input" id="new-password" type={showPassword ? "text" : "password"} autoComplete="new-password" minLength={8} required value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t("login.passwordHint")} />
+                <button type="button" className="password-visibility-toggle" aria-controls="new-password" aria-pressed={showPassword} aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")} onClick={() => setShowPassword((visible) => !visible)}>
+                  {showPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  <span>{t(showPassword ? "login.hidePassword" : "login.showPassword")}</span>
+                </button>
+              </div>
             </div>
             {error && <div className="notice error" role="alert">{error}</div>}
             <button className="btn btn-primary" type="submit" disabled={loading}>{loading ? t("login.wait") : t("reset.save")}</button>

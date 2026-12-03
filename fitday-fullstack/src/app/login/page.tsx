@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Sparkles } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safe-next";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
@@ -14,6 +14,7 @@ export default function LoginPage() {
   const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
@@ -55,7 +56,7 @@ export default function LoginPage() {
       <form onSubmit={submit} style={{ display: "grid", gap: 13 }}>
         {mode === "signup" && <div className="field"><label htmlFor="name">{t("login.name")}</label><input className="input" id="name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("login.namePlaceholder")} required/></div>}
         <div className="field"><label htmlFor="email">{t("login.email")}</label><input className="input" type="email" id="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="email@example.com"/></div>
-        {mode !== "forgot" && <div className="field"><label htmlFor="password">{t("login.password")}</label><input className="input" type="password" id="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required placeholder={t("login.passwordHint")}/></div>}
+        {mode !== "forgot" && <div className="field"><label htmlFor="password">{t("login.password")}</label><div className="password-input-control"><input className="input" type={showPassword ? "text" : "password"} id="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required placeholder={t("login.passwordHint")}/><button type="button" className="password-visibility-toggle" aria-controls="password" aria-pressed={showPassword} aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}<span>{t(showPassword ? "login.hidePassword" : "login.showPassword")}</span></button></div></div>}
         {mode === "signin" && <button type="button" className="link-button small" onClick={() => { setMode("forgot"); setMessage(""); setError(""); }}>{t("login.forgot")}</button>}
         {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice">{message}</div>}
         <button className="btn btn-primary" type="submit" disabled={loading} style={{ width: "100%", marginTop: 4 }}>{loading ? t("login.wait") : mode === "signin" ? t("login.signIn") : mode === "forgot" ? t("login.sendReset") : t("login.signUp")}</button>

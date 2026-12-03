@@ -442,6 +442,37 @@ h3 {
   color: var(--ink);
 }
 
+.password-input-control {
+  position: relative;
+}
+
+.password-input-control .input {
+  padding-right: 132px;
+}
+
+.password-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.password-visibility-toggle:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
 .input:focus {
   outline: 3px solid var(--volt);
   outline-offset: -1px;
