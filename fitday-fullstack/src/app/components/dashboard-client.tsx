@@ -3,10 +3,11 @@
 import Link from "next/link";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUpRight, Plus, RefreshCw, Shirt, Sparkles } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Plus, RefreshCw, Shirt, Sparkles, UserRound } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer";
 import { localizeMissingItems, useI18n } from "@/lib/i18n";
+import { useAvatar } from "@/lib/use-avatar";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
 
@@ -17,6 +18,8 @@ function localDate() {
 
 export function DashboardClient() {
   const { t, language } = useI18n();
+  const avatarCtl = useAvatar();
+  const { avatar } = avatarCtl;
   const [garments, setGarments] = useState<Garment[]>([]);
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [loading, setLoading] = useState(true);
@@ -99,10 +102,15 @@ export function DashboardClient() {
 
   const cleanCount = garments.filter((garment) => garment.laundry_status === "clean").length;
   const dirtyCount = garments.length - cleanCount;
-  const items = outfit?.items ?? [];
-  const top = items.find((garment) => ["tshirt", "hoodie", "crewneck"].includes(garment.category));
-  const bottom = items.find((garment) => ["jeans", "trousers"].includes(garment.category));
-  const shoes = items.find((garment) => garment.category === "shoes");
+  const dress = useMemo(() => {
+    const worn = outfit?.items ?? [];
+    const hex = (g?: Garment) => (g ? colorHex(g.color_hex ?? g.color) : null);
+    return {
+      top: hex(worn.find((g) => ["tshirt", "hoodie", "crewneck"].includes(g.category))),
+      bottom: hex(worn.find((g) => ["jeans", "trousers"].includes(g.category))),
+      shoes: hex(worn.find((g) => g.category === "shoes")),
+    };
+  }, [outfit]);
 
   return (
     <AppShell
@@ -140,15 +148,7 @@ export function DashboardClient() {
           </div>
           <div className="dashboard-today-grid">
             <div className="dashboard-avatar">
-              <AvatarViewer
-                height={390}
-                topColor={colorHex(top?.color_hex ?? top?.color)}
-                bottomColor={colorHex(bottom?.color_hex ?? bottom?.color)}
-                shoeColor={colorHex(shoes?.color_hex ?? shoes?.color)}
-                topPhoto={garmentImageUrl(top)}
-                bottomPhoto={garmentImageUrl(bottom)}
-                shoePhoto={garmentImageUrl(shoes)}
-              />
+              <AvatarViewer key={avatar.modelUrl} height={390} modelUrl={avatar.modelUrl} avatar={avatar.config} dress={dress} />
             </div>
             <div className="dashboard-today-copy">
               <span className="dashboard-overline dashboard-overline-dark"><Sparkles size={13} /> {t("dashboard.lookToday")}</span>
@@ -158,6 +158,11 @@ export function DashboardClient() {
               <Link className="btn btn-primary" href="/outfits">
                 {t("dashboard.details")} <ArrowUpRight size={14} />
               </Link>
+              {!avatarCtl.loading && !avatarCtl.signedOut && !avatar.configured && (
+                <Link className="btn btn-quiet" style={{ marginLeft: 10 }} href="/avatar">
+                  <UserRound size={14} /> Crea il tuo avatar
+                </Link>
+              )}
             </div>
           </div>
         </section>

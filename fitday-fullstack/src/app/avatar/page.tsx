@@ -6,6 +6,8 @@ import { AppShell, SectionHeader } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import { useI18n } from "@/lib/i18n";
+import { useAvatar } from "@/lib/use-avatar";
+import { AppearancePanel } from "./appearance-panel";
 import { BOTTOM_CATEGORIES, TOP_CATEGORIES } from "@/lib/outfit-engine";
 import type { Garment, Outfit } from "@/types/wardrobe";
 import "./avatar-page.css";
@@ -37,6 +39,8 @@ function selectionFromOutfit(outfit: Outfit | null): Selection {
 
 export default function AvatarPage() {
   const { t } = useI18n();
+  const avatarCtl = useAvatar();
+  const { avatar } = avatarCtl;
   const [garments, setGarments] = useState<Garment[]>([]);
   const [selected, setSelected] = useState<Selection>({ top: null, bottom: null, shoes: null });
   const [savedSelection, setSavedSelection] = useState<Selection | null>(null);
@@ -127,20 +131,27 @@ export default function AvatarPage() {
     >
       <div className="avatar-layout">
         <section className="card avatar-stage" style={{ boxShadow: "var(--shadow-lg)" }}>
-          <AvatarViewer
-            controls
-            height={520}
-            modelUrl="/model.glb"
-            dress={dress}
-            topColor={topHex ?? undefined}
-            bottomColor={bottomHex ?? undefined}
-            shoeColor={shoesHex ?? undefined}
-            topPhoto={garmentImageUrl(worn.top)}
-            bottomPhoto={garmentImageUrl(worn.bottom)}
-            shoePhoto={garmentImageUrl(worn.shoes)}
-          />
+          {avatarCtl.loading ? (
+            <div className="loading" style={{ padding: 24 }}>Preparo il tuo avatar…</div>
+          ) : (
+            <AvatarViewer
+              key={avatar.modelUrl}
+              height={560}
+              modelUrl={avatar.modelUrl}
+              avatar={avatar.config}
+              dress={dress}
+              topColor={topHex ?? undefined}
+              bottomColor={bottomHex ?? undefined}
+              shoeColor={shoesHex ?? undefined}
+              topPhoto={garmentImageUrl(worn.top)}
+              bottomPhoto={garmentImageUrl(worn.bottom)}
+              shoePhoto={garmentImageUrl(worn.shoes)}
+            />
+          )}
         </section>
 
+        <div className="avatar-side">
+        <AppearancePanel {...avatarCtl} />
         <section className="card card-pad avatar-closet">
           <SectionHeader
             title="Vesti l'avatar"
@@ -214,6 +225,7 @@ export default function AvatarPage() {
             </div>
           )}
         </section>
+        </div>
       </div>
     </AppShell>
   );

@@ -24,6 +24,7 @@ import {
 } from "react";
 import * as THREE from "three";
 import { applyDress, isDressable, prepareDress, type DressColors } from "@/lib/avatar-dress";
+import type { AvatarConfig } from "@/lib/avatar-config";
 
 /* ------------------------------------------------------------------ */
 /*  Asset reali                                                        */
@@ -673,10 +674,14 @@ export function AvatarViewer({
   bottomPhoto,
   shoePhoto,
   height = 350,
+  background,
   controls = false,
   modelUrl,
-  dress,
+  dress: dressProp,
+  avatar,
 }: {
+  /** Personalizzazione dell'utente: pelle, capelli, altezza, corporatura. */
+  avatar?: AvatarConfig;
   /** Colori dei capi indossati sul modello GLB (maglia, pantaloni, scarpe). null = lascia il capo originale. */
   dress?: DressColors;
   topColor?: string;
@@ -685,10 +690,16 @@ export function AvatarViewer({
   topPhoto?: string | null;
   bottomPhoto?: string | null;
   shoePhoto?: string | null;
-  height?: number;
+  height?: number | string;
+  /** Colore di sfondo della scena (default chiaro). */
+  background?: string;
   controls?: boolean;
   modelUrl?: string | null;
 }) {
+  const dress = useMemo<DressColors | undefined>(
+    () => (avatar ? { ...dressProp, skin: avatar.skin, hair: avatar.hairColor, hairVisible: avatar.hairVisible } : dressProp),
+    [dressProp, avatar],
+  );
   const [rotate, setRotate] = useState(DEFAULTS.rotate);
   const [speed, setSpeed] = useState(DEFAULTS.speed);
   const [dist, setDist] = useState(DEFAULTS.dist);
@@ -697,7 +708,7 @@ export function AvatarViewer({
   const [quality, setQuality] = useState<Quality>(DEFAULTS.quality);
   const [textures, setTextures] = useState(DEFAULTS.textures);
   const [wire, setWire] = useState(DEFAULTS.wire);
-  const [bg, setBg] = useState(DEFAULTS.bg);
+  const [bg, setBg] = useState(background ?? DEFAULTS.bg);
   const [skin, setSkin] = useState(DEFAULTS.skin);
   const [hair, setHair] = useState(DEFAULTS.hair);
   const [hairStyle, setHairStyle] = useState<HairStyle>(DEFAULTS.hairStyle);
@@ -790,7 +801,7 @@ export function AvatarViewer({
     setQuality(DEFAULTS.quality);
     setTextures(DEFAULTS.textures);
     setWire(DEFAULTS.wire);
-    setBg(DEFAULTS.bg);
+    setBg(background ?? DEFAULTS.bg);
     setSkin(DEFAULTS.skin);
     setHair(DEFAULTS.hair);
     setHairStyle(DEFAULTS.hairStyle);
@@ -900,8 +911,8 @@ export function AvatarViewer({
                     wire={wire}
                     tint={tint}
                     tintStrength={tintStrength}
-                    bodyWidth={bodyWidth}
-                    bodyHeight={bodyHeight}
+                    bodyWidth={bodyWidth * (avatar?.build ?? 1)}
+                    bodyHeight={bodyHeight * (avatar?.height ?? 1)}
                     dress={dress}
                     onReady={onReady}
                   />

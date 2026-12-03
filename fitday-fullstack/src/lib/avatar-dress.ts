@@ -12,7 +12,15 @@ import * as THREE from "three";
  * mantenendo pieghe e ombre della texture (luminanza normalizzata).
  */
 
-export type DressColors = { top?: string | null; bottom?: string | null; shoes?: string | null };
+export type DressColors = {
+  top?: string | null;
+  bottom?: string | null;
+  shoes?: string | null;
+  /** Personalizzazione dell'avatar: colore pelle/capelli (hex) e visibilità dei capelli. */
+  skin?: string | null;
+  hair?: string | null;
+  hairVisible?: boolean;
+};
 
 type DressUniforms = {
   uTop: { value: THREE.Color };
@@ -23,12 +31,23 @@ type DressUniforms = {
   uMeanBottom: { value: number };
 };
 
-export type DressHandle = { look?: DressUniforms; shoes?: DressUniforms };
+type SkinUniforms = { uSkinMul: { value: THREE.Vector3 } };
+
+export type DressHandle = {
+  look?: DressUniforms;
+  shoes?: DressUniforms;
+  hair?: DressUniforms;
+  hairMesh?: THREE.Mesh;
+  body?: SkinUniforms;
+  /** Colore medio (lineare) della pelle originale, per calcolare il moltiplicatore verso il tono scelto. */
+  bodyMean?: THREE.Vector3;
+};
 
 const cache = new WeakMap<THREE.Object3D, DressHandle>();
 
-const WAIST_LOW = 0.97; // sotto: sicuramente pantaloni
-const WAIST_HIGH = 1.1; // sopra: sicuramente maglia
+// Cintura come frazione dell'altezza della mesh (indipendente dalla statura del modello).
+const WAIST_LOW = 0.58; // sotto: sicuramente pantaloni
+const WAIST_HIGH = 0.67; // sopra: sicuramente maglia
 
 function srgbToLinear(c: number) {
   return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
@@ -92,6 +111,17 @@ uniform float uMeanTop; uniform float uMeanBottom;`,
   material.needsUpdate = true;
 }
 
+function patchSkin(material: THREE.MeshStandardMaterial, u: SkinUniforms) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, u);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nuniform vec3 uSkinMul;")
+      .replace("#include <map_fragment>", "#include <map_fragment>\n#ifdef USE_MAP\ndiffuseColor.rgb *= uSkinMul;\n#endif");
+  };
+  material.customProgramCacheKey = () => "fitday-skin";
+  material.needsUpdate = true;
+}
+
 /** Prepara (una sola volta per scena) le mesh vestibili e restituisce le uniform da aggiornare. */
 export function prepareDress(scene: THREE.Object3D): DressHandle {
   const cached = cache.get(scene);
@@ -104,7 +134,9 @@ export function prepareDress(scene: THREE.Object3D): DressHandle {
     const name = mesh.name.toLowerCase();
     const isLook = name.includes("look");
     const isShoes = name.includes("shoes");
-    if (!isLook && !isShoes) return;
+    const isHair = name.includes("hair");
+    const isBody = name.includes("body");
+    if (!isLook && !isShoes && !isHair && !isBody) return;
     const material = (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as THREE.MeshStandardMaterial;
     if (!material?.isMeshStandardMaterial) return;
 
@@ -112,6 +144,9 @@ export function prepareDress(scene: THREE.Object3D): DressHandle {
     const pos = geo.getAttribute("position");
     const uv = geo.getAttribute("uv");
     const tex = readTexture(material.map);
+    geo.computeBoundingBox();
+    const minY = geo.boundingBox?.min.y ?? 0;
+    const span = Math.max(0.001, (geo.boundingBox?.max.y ?? 1) - minY);
     const slots = new Float32Array(pos.count);
     const sum = [0, 0];
     const count = [0, 0];
@@ -129,12 +164,31 @@ export function prepareDress(scene: THREE.Object3D): DressHandle {
       }
       let slot = 0;
       if (isLook) {
-        const h = pos.getY(i);
+        const h = (pos.getY(i) - minY) / span;
         slot = h < WAIST_LOW ? 1 : h > WAIST_HIGH ? 0 : bluish ? 1 : 0;
       }
       slots[i] = slot;
       sum[slot] += lum;
       count[slot]++;
+    }
+    if (isBody) {
+      // Colore medio lineare della pelle: base per il moltiplicatore verso il tono scelto.
+      const mean = new THREE.Vector3(0.5, 0.4, 0.35);
+      if (tex && uv) {
+        let r = 0, g = 0, b = 0, n = 0;
+        for (let i = 0; i < pos.count; i += 3) {
+          const x = Math.min(tex.w - 1, Math.max(0, Math.floor(uv.getX(i) * tex.w)));
+          const y = Math.min(tex.h - 1, Math.max(0, Math.floor(uv.getY(i) * tex.h)));
+          const o4 = (y * tex.w + x) * 4;
+          r += srgbToLinear(tex.data[o4] / 255); g += srgbToLinear(tex.data[o4 + 1] / 255); b += srgbToLinear(tex.data[o4 + 2] / 255); n++;
+        }
+        if (n) mean.set(r / n, g / n, b / n);
+      }
+      const su: SkinUniforms = { uSkinMul: { value: new THREE.Vector3(1, 1, 1) } };
+      patchSkin(material, su);
+      handle.body = su;
+      handle.bodyMean = mean;
+      return;
     }
     geo.setAttribute("aSlot", new THREE.BufferAttribute(slots, 1));
 
@@ -143,6 +197,7 @@ export function prepareDress(scene: THREE.Object3D): DressHandle {
     u.uMeanBottom.value = count[1] ? sum[1] / count[1] : 0.5;
     patchMaterial(material, u);
     if (isLook) handle.look = u;
+    else if (isHair) { handle.hair = u; handle.hairMesh = mesh; }
     else handle.shoes = u;
   });
 
@@ -160,9 +215,23 @@ export function applyDress(handle: DressHandle, colors: DressColors) {
   set(handle.look, "top", colors.top);
   set(handle.look, "bottom", colors.bottom);
   set(handle.shoes, "top", colors.shoes);
+  set(handle.hair, "top", colors.hair);
+  if (handle.hairMesh) handle.hairMesh.visible = colors.hairVisible !== false;
+  if (handle.body && handle.bodyMean) {
+    if (colors.skin) {
+      const c = new THREE.Color(colors.skin); // THREE.Color con ColorManagement → componenti già lineari
+      const m = handle.bodyMean;
+      // Le tinte scure vanno esagerate un po': con l'illuminazione del viewer un albedo "giusto" appare troppo chiaro.
+      const mul = (target: number, base: number) => {
+        const ratio = target / Math.max(base, 0.01);
+        return Math.min(2.4, Math.max(0.06, ratio < 1 ? Math.pow(ratio, 1.3) : ratio));
+      };
+      handle.body.uSkinMul.value.set(mul(c.r, m.x), mul(c.g, m.y), mul(c.b, m.z));
+    } else handle.body.uSkinMul.value.set(1, 1, 1);
+  }
 }
 
 /** I materiali vestiti non devono ricevere la tinta globale del viewer. */
 export function isDressable(material: THREE.Material, handle: DressHandle) {
-  return material.customProgramCacheKey?.() === "fitday-dress" && Boolean(handle.look || handle.shoes);
+  return Boolean(material.customProgramCacheKey?.().startsWith("fitday-")) && Boolean(handle.look || handle.shoes || handle.hair || handle.body);
 }
