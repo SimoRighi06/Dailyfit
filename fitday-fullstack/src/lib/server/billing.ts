@@ -16,7 +16,7 @@ export function priceIdFor(interval: BillingInterval): string | undefined {
   return interval === "yearly" ? process.env.STRIPE_PRICE_PRO_YEARLY : process.env.STRIPE_PRICE_PRO_MONTHLY;
 }
 
-/** Client con service role: SOLO lato server, solo per il webhook (scrive public.subscriptions). */
+/** Client con service role: SOLO lato server per webhook e operazioni amministrative. */
 export function getAdminSupabase(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -34,16 +34,27 @@ export type SubscriptionRow = {
 
 /** Piano effettivo dell'utente (legge la propria riga grazie alla RLS). */
 export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null }> {
-  const { data } = await supabase
-    .from("subscriptions")
-    .select("plan, status, stripe_customer_id, current_period_end, cancel_at_period_end")
-    .eq("user_id", userId)
-    .maybeSingle();
-  const sub = (data ?? null) as SubscriptionRow | null;
+  const [{ data: subscriptionData, error: subscriptionError }, { data: grant, error: grantError }] = await Promise.all([
+    supabase
+      .from("subscriptions")
+      .select("plan, status, stripe_customer_id, current_period_end, cancel_at_period_end")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    supabase
+      .from("admin_plan_grants")
+      .select("expires_at")
+      .eq("user_id", userId)
+      .maybeSingle(),
+  ]);
+  if (subscriptionError) throw subscriptionError;
+  if (grantError) throw grantError;
+
+  const sub = (subscriptionData ?? null) as SubscriptionRow | null;
   const active = sub?.plan === "pro"
     && ["active", "trialing", "past_due"].includes(sub.status) // past_due: periodo di tolleranza mentre Stripe ritenta il pagamento
     && (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
-  return { plan: active ? "pro" : "free", subscription: sub };
+  const manualGrantActive = Boolean(grant && (!grant.expires_at || new Date(grant.expires_at).getTime() > Date.now()));
+  return { plan: active || manualGrantActive ? "pro" : "free", subscription: sub };
 }
 
 export function appUrl(request: Request) {

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { apiError, requireUser, serverError, withSignedUrl } from "@/lib/server/api";
+import { getUserPlan } from "@/lib/server/billing";
+import { PLAN_LIMITS } from "@/lib/plans";
 import { readPayload, uploadPhoto, validateGarment } from "@/lib/server/garment-input";
 import type { Garment } from "@/types/wardrobe";
 
@@ -29,6 +31,30 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const v = validateGarment(fields, true);
     if ("error" in v) return apiError(v.error!);
     const patch = v.data!;
+
+    if (patch.category) {
+      const { plan } = await getUserPlan(supabase, user.id);
+      const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
+      if (Number.isFinite(max)) {
+        const { data: current, error: currentError } = await supabase.from("garments")
+          .select("category").eq("id", id).eq("user_id", user.id).maybeSingle();
+        if (currentError) return serverError("PATCH garment category lookup", currentError);
+        if (!current) return apiError("Capo non trovato.", 404);
+
+        if (current.category !== patch.category) {
+          const { count, error: countError } = await supabase.from("garments")
+            .select("id", { count: "exact", head: true })
+            .eq("user_id", user.id).eq("category", patch.category).neq("id", id);
+          if (countError) return serverError("PATCH garment category count", countError);
+          if ((count ?? 0) >= max) {
+            return NextResponse.json({
+              error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
+              upgrade: true,
+            }, { status: 403 });
+          }
+        }
+      }
+    }
 
     if (photo) {
       const up = await uploadPhoto(supabase, user.id, photo);

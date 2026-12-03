@@ -1,0 +1,164 @@
+.admin-stack,
+.admin-detail {
+  display: grid;
+  gap: 16px;
+}
+
+.admin-warning {
+  border-left: 4px solid var(--volt);
+}
+
+.admin-warning p {
+  margin: 6px 0 0;
+  color: var(--grey);
+}
+
+.admin-layout {
+  display: grid;
+  grid-template-columns: minmax(240px, .7fr) minmax(0, 1.8fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.admin-users {
+  position: sticky;
+  top: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.admin-user-list,
+.admin-record-list,
+.admin-audit-list {
+  display: grid;
+  gap: 10px;
+  max-height: 70vh;
+  overflow: auto;
+}
+
+.admin-user {
+  display: grid;
+  gap: 4px;
+  padding: 11px;
+  border: 1px solid rgba(11, 11, 11, .18);
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.admin-user.selected {
+  border-color: var(--ink);
+  background: var(--paper);
+  box-shadow: 3px 3px 0 var(--volt);
+}
+
+.admin-user span,
+.admin-user small {
+  color: var(--grey);
+}
+
+.admin-user small {
+  font-size: 9px;
+}
+
+.admin-pagination,
+.admin-button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-pagination {
+  justify-content: space-between;
+}
+
+.admin-plan-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+  margin: 18px 0;
+}
+
+.admin-plan-grid > div {
+  display: grid;
+  gap: 4px;
+}
+
+.admin-plan-actions,
+.admin-form {
+  display: grid;
+  gap: 12px;
+}
+
+.admin-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.admin-record {
+  display: grid;
+  gap: 10px;
+  padding: 14px 0;
+  border-top: 1px solid rgba(11, 11, 11, .18);
+}
+
+.admin-json {
+  font-family: var(--ff-mono);
+  font-size: 12px;
+}
+
+.admin-garments {
+  display: grid;
+  gap: 7px;
+  border: 1px solid rgba(11, 11, 11, .18);
+  padding: 10px;
+}
+
+.admin-garments label {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.admin-garments input {
+  margin-top: 2px;
+}
+
+.admin-audit-row {
+  display: grid;
+  grid-template-columns: 1fr minmax(120px, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid rgba(11, 11, 11, .18);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.admin-audit-row span,
+.admin-audit-row time {
+  color: var(--grey);
+}
+
+@media (max-width: 860px) {
+  .admin-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-users {
+    position: static;
+  }
+}
+
+@media (max-width: 560px) {
+  .admin-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-audit-row {
+    grid-template-columns: 1fr;
+  }
+}

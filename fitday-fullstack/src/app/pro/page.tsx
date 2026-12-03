@@ -15,7 +15,8 @@ type Status = {
   renewsAt: string | null;
   cancelAtPeriodEnd: boolean;
   hasCustomer: boolean;
-  usage: { generationsToday: number; dailyGenerations: number; garments: number; maxGarments: number | null };
+  manualGrant: { expiresAt: string | null } | null;
+  usage: { generationsToday: number; dailyGenerations: number; garments: number; maxGarmentsPerCategory: number | null };
 };
 
 function ProContent() {
@@ -85,12 +86,21 @@ function ProContent() {
           </div>
           <div>
             <span className="pro-usage-label">{t("pro.garments")}</span>
-            <strong>{status.usage.garments}{status.usage.maxGarments ? ` / ${status.usage.maxGarments}` : ""}</strong>
+            <strong>{status.usage.garments}</strong>
+            {status.usage.maxGarmentsPerCategory !== null && (
+              <span className="small">{t("pro.maxPerCategory", { count: status.usage.maxGarmentsPerCategory })}</span>
+            )}
           </div>
           {isPro && status.renewsAt && (
             <div>
               <span className="pro-usage-label">{status.cancelAtPeriodEnd ? t("pro.ends") : t("pro.renews")}</span>
               <strong>{new Date(status.renewsAt).toLocaleDateString(locale)}</strong>
+            </div>
+          )}
+          {isPro && status.manualGrant?.expiresAt && (
+            <div>
+              <span className="pro-usage-label">{t("pro.grantEnds")}</span>
+              <strong>{new Date(status.manualGrant.expiresAt).toLocaleDateString(locale)}</strong>
             </div>
           )}
         </section>
@@ -120,9 +130,13 @@ function ProContent() {
           {signedOut ? (
             <Link className="btn btn-primary pro-cta" href={loginHref("/pro")}>{t("pro.signIn")}</Link>
           ) : isPro ? (
-            <button type="button" className="btn btn-primary pro-cta" disabled={busy || !status?.hasCustomer} onClick={() => go("portal")}>
-              {t("pro.manage")}
-            </button>
+            status?.hasCustomer ? (
+              <button type="button" className="btn btn-primary pro-cta" disabled={busy} onClick={() => go("portal")}>
+                {t("pro.manage")}
+              </button>
+            ) : (
+              <div className="small" role="status">{t("pro.adminGrant")}</div>
+            )
           ) : (
             <button type="button" className="btn btn-primary pro-cta" disabled={busy || !status || !status.billingEnabled} onClick={() => go("checkout")}>
               {busy ? "…" : status && !status.billingEnabled ? t("pro.soon") : t("pro.upgrade")}

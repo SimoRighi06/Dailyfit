@@ -1,9 +1,9 @@
 /** Limiti e caratteristiche dei piani. Unica fonte di verità, usata da API e UI. */
 export type PlanId = "free" | "pro";
 
-export const PLAN_LIMITS: Record<PlanId, { maxGarments: number; dailyGenerations: number; aiOutfits: boolean }> = {
-  free: { maxGarments: 30, dailyGenerations: 3, aiOutfits: false },
-  pro: { maxGarments: Infinity, dailyGenerations: 50, aiOutfits: true },
+export const PLAN_LIMITS: Record<PlanId, { maxGarmentsPerCategory: number; dailyGenerations: number; aiOutfits: boolean }> = {
+  free: { maxGarmentsPerCategory: 10, dailyGenerations: 1, aiOutfits: false },
+  pro: { maxGarmentsPerCategory: Infinity, dailyGenerations: 50, aiOutfits: true },
 };
 
 /** I valori `*Key` sono chiavi di traduzione (vedi lib/i18n). */
@@ -16,4 +16,4 @@ export type BillingInterval = keyof typeof PRO_PRICES;
 
 export const PRO_FEATURES = ["pro.f.unlimited", "pro.f.ai", "pro.f.fifty", "pro.f.soon"] as const;
 
-export const FREE_FEATURES = ["pro.f.thirty", "pro.f.three", "pro.f.avatar"] as const;
+export const FREE_FEATURES = ["pro.f.tenPerCategory", "pro.f.one", "pro.f.avatar"] as const;

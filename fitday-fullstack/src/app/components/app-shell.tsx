@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { CalendarDays, Crown, LayoutGrid, Shirt, UserRound, LogIn, LogOut } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { CalendarDays, Crown, LayoutGrid, Shirt, UserRound, LogIn, LogOut, ShieldCheck } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n, LanguageSwitcher } from "@/lib/i18n";
@@ -20,8 +20,25 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
 
   const { user, ready: authReady } = useSessionUser();
   const [busy, setBusy] = useState(false);
+  const [adminState, setAdminState] = useState<{ userId: string; allowed: boolean } | null>(null);
   const words = ["FITDAY", ...TICKER.map((key) => t(key))];
   const loop = [...words, ...words, ...words, ...words];
+  const isAdmin = Boolean(user && adminState?.userId === user.id && adminState.allowed);
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!userId) return;
+    let active = true;
+    void fetch("/api/admin/access", { cache: "no-store" })
+      .then((response) => {
+        if (active) setAdminState({ userId, allowed: response.ok });
+      })
+      .catch((error: unknown) => {
+        console.warn("Impossibile verificare l'accesso admin.", error);
+        if (active) setAdminState({ userId, allowed: false });
+      });
+    return () => { active = false; };
+  }, [userId]);
 
   async function logout() {
     setBusy(true);
@@ -62,6 +79,11 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
               <Icon size={15} /> {label}
             </Link>
           ))}
+          {isAdmin && (
+            <Link href="/admin" className={`nav-link ${pathname === "/admin" ? "active" : ""}`}>
+              <ShieldCheck size={15} /> Admin
+            </Link>
+          )}
           <Link href="/pro" className={`nav-link nav-link-pro ${pathname === "/pro" ? "active" : ""}`}>
             <Crown size={15} /> FITDAY Pro
           </Link>

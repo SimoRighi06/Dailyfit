@@ -30,15 +30,19 @@ export async function POST(request: Request) {
     const isRestore = typeof fields.id === "string" && /^[0-9a-f-]{36}$/i.test(fields.id);
     if (isRestore) row.id = fields.id; // restore (undo)
 
-    // Limite capi del piano gratuito (il ripristino di un capo appena eliminato è sempre permesso).
+    // Il ripristino di un capo appena eliminato è sempre permesso.
     if (!isRestore) {
       const { plan } = await getUserPlan(supabase, user.id);
-      const max = PLAN_LIMITS[plan].maxGarments;
+      const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
       if (Number.isFinite(max)) {
-        const { count, error: cErr } = await supabase.from("garments").select("id", { count: "exact", head: true }).eq("user_id", user.id);
+        const { count, error: cErr } = await supabase.from("garments").select("id", { count: "exact", head: true })
+          .eq("user_id", user.id).eq("category", v.data.category);
         if (cErr) return serverError("POST garments count", cErr);
         if ((count ?? 0) >= max) {
-          return NextResponse.json({ error: `Il piano gratuito include ${max} capi. Passa a FITDAY Pro per un guardaroba illimitato.`, upgrade: true }, { status: 403 });
+          return NextResponse.json({
+            error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
+            upgrade: true,
+          }, { status: 403 });
         }
       }
     }

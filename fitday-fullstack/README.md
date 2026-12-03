@@ -84,6 +84,8 @@ Le pagine in `src/app` sono entry point del router. La logica specifica di una f
 |---|---:|---|
 | `NEXT_PUBLIC_SUPABASE_URL` | Sì | URL del progetto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Sì | Chiave publishable per i client Supabase |
+| `SUPABASE_SERVICE_ROLE_KEY` | Solo per webhook/admin | Chiave privilegiata, esclusivamente server-side |
+| `ADMIN_EMAILS` | Solo per console admin | Email Supabase verificate abilitate, separate da virgola |
 | `AI_GATEWAY_API_KEY` | No | Accesso server-side a Vercel AI Gateway |
 | `AI_MODEL` | No | Modello abilitato su AI Gateway |
 | `WEATHER_API_KEY` | No | Predisposizione per integrazione meteo |
@@ -118,6 +120,16 @@ La selezione degli outfit usa una modalità deterministica quando l’integrazio
 | `POST` | `/api/billing/webhook` | Eventi Stripe |
 
 Per Stripe vedi le variabili in `.env.example`.
+
+## Console amministrativa
+
+La console si trova in `/admin`. Per abilitarla:
+
+1. Applica anche la migrazione `20261203000400_admin_access.sql`.
+2. Configura `SUPABASE_SERVICE_ROLE_KEY` nell'ambiente server e `ADMIN_EMAILS` con una o più email verificate, separate da virgola.
+3. Riavvia Next.js e accedi con uno degli account elencati.
+
+Le API verificano la sessione e l'allowlist lato server; la chiave service role non deve mai essere esposta al browser. La console permette di assegnare Pro manualmente a tempo indeterminato o fino a una scadenza, revocarlo, aggiornare profili/capi/look/avatar e rimuovere un modello avatar personale. Le concessioni manuali non avviano né annullano pagamenti Stripe; la revoca elimina solo la concessione manuale. Le letture dei contenuti e le modifiche sono registrate in `admin_audit_log`.
 
 ## Accesso e recupero password
 
