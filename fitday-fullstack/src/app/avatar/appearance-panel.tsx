@@ -2,6 +2,7 @@
 import { useRef } from "react";
 import { ExternalLink, ScanFace, Trash2, Upload } from "lucide-react";
 import { SectionHeader } from "@/app/components/app-shell";
+import { useI18n } from "@/lib/i18n";
 import { HAIR_COLORS, SKIN_TONES, type AvatarConfig } from "@/lib/avatar-config";
 import type { useAvatar } from "@/lib/use-avatar";
 
@@ -47,6 +48,7 @@ function Slider({ label, value, min, max, onChange }: { label: string; value: nu
 }
 
 export function AppearancePanel({ avatar, saving, error, signedOut, updateConfig, uploadModel, removeModel }: Props) {
+  const { t } = useI18n();
   const fileRef = useRef<HTMLInputElement>(null);
   const c: AvatarConfig = avatar.config;
 
@@ -54,29 +56,29 @@ export function AppearancePanel({ avatar, saving, error, signedOut, updateConfig
     <>
       <section className="card card-pad ap-card">
         <SectionHeader
-          title="Il tuo aspetto"
-          note={signedOut ? "Accedi per salvare il tuo avatar" : saving ? "Salvo…" : "Si salva da solo"}
+          title={t("appearance.title")}
+          note={saving ? t("common.saving") : t("appearance.auto")}
         />
-        <Swatches label="Pelle" options={SKIN_TONES} value={c.skin} onPick={(skin) => updateConfig({ skin })} />
-        <Swatches label="Capelli" options={HAIR_COLORS} value={c.hairColor} onPick={(hairColor) => updateConfig({ hairColor })} />
+        <Swatches label={t("appearance.skin")} options={SKIN_TONES} value={c.skin} onPick={(skin) => updateConfig({ skin })} />
+        <Swatches label={t("appearance.hair")} options={HAIR_COLORS} value={c.hairColor} onPick={(hairColor) => updateConfig({ hairColor })} />
         <label className="ap-check">
           <input type="checkbox" checked={c.hairVisible} onChange={(e) => updateConfig({ hairVisible: e.target.checked })} />
-          Mostra i capelli
+          {t("appearance.showHair")}
         </label>
-        <Slider label="Altezza" value={c.height} min={0.9} max={1.1} onChange={(height) => updateConfig({ height })} />
-        <Slider label="Corporatura" value={c.build} min={0.9} max={1.15} onChange={(build) => updateConfig({ build })} />
+        <Slider label={t("appearance.height")} value={c.height} min={0.9} max={1.1} onChange={(height) => updateConfig({ height })} />
+        <Slider label={t("appearance.build")} value={c.build} min={0.9} max={1.15} onChange={(build) => updateConfig({ build })} />
         {error && <div className="small ap-error" role="alert">{error}</div>}
       </section>
 
       <section className="card card-pad ap-card">
-        <SectionHeader title="Con la tua faccia" note="Il tuo avatar 3D, uguale a te" />
+        <SectionHeader title={t("appearance.faceTitle")} note={t("appearance.faceNote")} />
         <ol className="ap-steps">
           <li>
-            Crea il tuo avatar da un selfie su{" "}
+            {t("appearance.step1")}{" "}
             <a href="https://avaturn.me" target="_blank" rel="noopener noreferrer">avaturn.me <ExternalLink size={11} /></a>
-            {" "}ed esporta il file <code>.glb</code>.
+            {" "}{t("appearance.step1b")}
           </li>
-          <li>Caricalo qui: i tuoi capi verranno indossati dal tuo avatar.</li>
+          <li>{t("appearance.step2")}</li>
         </ol>
         <input
           ref={fileRef}
@@ -91,16 +93,16 @@ export function AppearancePanel({ avatar, saving, error, signedOut, updateConfig
         />
         <div className="ap-actions">
           <button type="button" className="btn btn-primary" disabled={saving || signedOut} onClick={() => fileRef.current?.click()}>
-            <Upload size={13} /> {avatar.hasCustomModel ? "SOSTITUISCI MODELLO" : "CARICA IL TUO AVATAR"}
+            <Upload size={13} /> {avatar.hasCustomModel ? t("appearance.replace") : t("appearance.upload")}
           </button>
           {avatar.hasCustomModel && (
             <button type="button" className="btn btn-quiet" disabled={saving} onClick={removeModel}>
-              <Trash2 size={13} /> ELIMINA
+              <Trash2 size={13} /> {t("drawer.delete")}
             </button>
           )}
         </div>
         <p className="small ap-privacy">
-          <ScanFace size={12} /> Il modello contiene il tuo volto: resta privato, visibile solo a te, e puoi eliminarlo quando vuoi.
+          <ScanFace size={12} /> {t("appearance.privacy")}
         </p>
       </section>
     </>

@@ -4,12 +4,14 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ImagePlus, Plus, X } from "lucide-react";
 import Image from "next/image";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES, type Garment, type GarmentCategory, type GarmentFit, type LaundryStatus } from "@/types/wardrobe";
-import { LAUNDRY_META, safeJson } from "@/lib/garment-utils";
+import { safeJson } from "@/lib/garment-utils";
+import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, statusTranslationKey, useI18n } from "@/lib/i18n";
 
 export function GarmentForm({ onCreated, onNotify }: {
   onCreated: (garment: Garment) => void;
   onNotify: (message: string) => void;
 }) {
+  const { t } = useI18n();
   const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState("");
   const [name, setName] = useState("");
@@ -30,11 +32,11 @@ export function GarmentForm({ onCreated, onNotify }: {
   function pickPhoto(file: File | null) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
-      setFormError("Il file deve essere un'immagine.");
+      setFormError(t("wardrobe.imageOnly"));
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setFormError("Foto troppo grande (max 5 MB).");
+      setFormError(t("wardrobe.photoTooBig"));
       return;
     }
     setFormError("");
@@ -88,9 +90,9 @@ export function GarmentForm({ onCreated, onNotify }: {
       setHex("#101010");
       setPhoto(null);
       setPhotoPreview(null);
-      onNotify("CAPO AGGIUNTO");
+      onNotify(t("wardrobe.added"));
     } catch (error: unknown) {
-      setFormError(error instanceof Error ? error.message : "Errore inatteso");
+      setFormError(error instanceof Error ? localizeApiMessage(error.message, t) : t("wardrobe.unexpectedError"));
     } finally {
       setAdding(false);
     }
@@ -100,9 +102,9 @@ export function GarmentForm({ onCreated, onNotify }: {
     <section className="card card-pad">
       <div className="card-head">
         <div>
-          <div className="eyebrow">IL TUO GUARDAROBA</div>
-          <h2 className="card-title">Aggiungi un capo</h2>
-          <p className="small">Con foto: l&apos;avatar lo indossa davvero</p>
+          <div className="eyebrow">{t("wardrobe.title")}</div>
+          <h2 className="card-title">{t("wardrobe.addTitle")}</h2>
+          <p className="small">{t("wardrobe.photoNote")}</p>
         </div>
       </div>
       <form onSubmit={addGarment} className="add-grid">
@@ -117,13 +119,14 @@ export function GarmentForm({ onCreated, onNotify }: {
           }}
         >
           {photoPreview
-            ? <Image src={photoPreview} alt="Anteprima" width={400} height={400} unoptimized />
-            : <><ImagePlus size={22} /><span>TRASCINA UNA FOTO<br />O CLICCA · MAX 5MB</span></>}
-          <input type="file" accept="image/*" hidden onChange={event => pickPhoto(event.target.files?.[0] ?? null)} />
+            ? <Image src={photoPreview} alt={t("wardrobe.previewAlt")} width={400} height={400} unoptimized />
+            : <><ImagePlus size={22} /><span>{t("wardrobe.dropPhoto")}</span></>}
+          <input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" aria-label={t("wardrobe.dropPhoto")} onChange={event => pickPhoto(event.target.files?.[0] ?? null)} />
           {photoPreview && (
             <button
               type="button"
               className="dz-remove"
+              aria-label={t("wardrobe.removePhoto")}
               onClick={event => {
                 event.preventDefault();
                 setPhoto(null);
@@ -137,51 +140,51 @@ export function GarmentForm({ onCreated, onNotify }: {
 
         <div className="add-fields">
           <div className="field">
-            <label htmlFor="garment-name">NOME</label>
-            <input id="garment-name" className="input" value={name} onChange={event => setName(event.target.value)} placeholder="Es. Hoodie Heavyweight Black" required />
+            <label htmlFor="garment-name">{t("wardrobe.name")}</label>
+            <input id="garment-name" className="input" value={name} onChange={event => setName(event.target.value)} placeholder={t("wardrobe.nameExample")} required />
           </div>
           <div className="drawer-row">
             <div className="field">
-              <label htmlFor="garment-category">CATEGORIA</label>
+              <label htmlFor="garment-category">{t("wardrobe.category")}</label>
               <select id="garment-category" className="input" value={category} onChange={event => setCategory(event.target.value as GarmentCategory)}>
-                {GARMENT_CATEGORIES.map(item => <option key={item} value={item}>{item}</option>)}
+                {GARMENT_CATEGORIES.map(item => <option key={item} value={item}>{t(categoryTranslationKey(item))}</option>)}
               </select>
             </div>
             <div className="field">
-              <label htmlFor="garment-brand">BRAND</label>
-              <input id="garment-brand" className="input" value={brand} onChange={event => setBrand(event.target.value)} placeholder="Es. Street Core" />
+              <label htmlFor="garment-brand">{t("common.brand")}</label>
+              <input id="garment-brand" className="input" value={brand} onChange={event => setBrand(event.target.value)} placeholder={t("wardrobe.brandExample")} />
             </div>
           </div>
           <div className="drawer-row">
             <div className="field">
-              <label htmlFor="garment-color">COLORE</label>
+              <label htmlFor="garment-color">{t("common.color")}</label>
               <input id="garment-color" className="input" value={color} onChange={event => setColor(event.target.value)} placeholder="black, navy, volt…" required />
             </div>
             <div className="field">
               <label htmlFor="garment-hex">HEX</label>
               <div style={{ display: "flex", gap: 6 }}>
-                <input type="color" value={hex} onChange={event => setHex(event.target.value)} aria-label="Selettore colore" style={{ width: 42, height: 42, padding: 0 }} />
+                <input type="color" value={hex} onChange={event => setHex(event.target.value)} aria-label={t("wardrobe.colorPicker")} style={{ width: 42, height: 42, padding: 0 }} />
                 <input id="garment-hex" className="input" value={hex} onChange={event => setHex(event.target.value)} />
               </div>
             </div>
           </div>
           <div className="drawer-row">
             <div className="field">
-              <label htmlFor="garment-fit">FIT</label>
+              <label htmlFor="garment-fit">{t("common.fit")}</label>
               <select id="garment-fit" className="input" value={fit} onChange={event => setFit(event.target.value as GarmentFit)}>
-                {GARMENT_FITS.map(item => <option key={item} value={item}>{item}</option>)}
+                {GARMENT_FITS.map(item => <option key={item} value={item}>{t(fitTranslationKey(item))}</option>)}
               </select>
             </div>
             <div className="field">
-              <label htmlFor="garment-status">STATO</label>
+              <label htmlFor="garment-status">{t("wardrobe.status")}</label>
               <select id="garment-status" className="input" value={status} onChange={event => setStatus(event.target.value as LaundryStatus)}>
-                {LAUNDRY_STATUSES.map(item => <option key={item} value={item}>{LAUNDRY_META[item].it}</option>)}
+                {LAUNDRY_STATUSES.map(item => <option key={item} value={item}>{t(statusTranslationKey(item))}</option>)}
               </select>
             </div>
           </div>
           {formError && <div className="notice error" role="alert">{formError}</div>}
           <button className="btn btn-primary" type="submit" disabled={adding} style={{ justifySelf: "start" }}>
-            {adding ? "AGGIUNTA…" : <><Plus size={15} /> AGGIUNGI CAPO</>}
+            {adding ? t("wardrobe.adding") : <><Plus size={15} /> {t("wardrobe.addButton")}</>}
           </button>
         </div>
       </form>

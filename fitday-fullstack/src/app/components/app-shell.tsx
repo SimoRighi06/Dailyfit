@@ -1,13 +1,15 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CalendarDays, Crown, LayoutGrid, Shirt, UserRound, LogIn, LogOut } from "lucide-react";
-import type { AuthChangeEvent, AuthError, Session, SupabaseClient, User } from "@supabase/supabase-js";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n, LanguageSwitcher } from "@/lib/i18n";
+import { loginHref } from "@/lib/safe-next";
+import { useSessionUser } from "@/lib/use-session";
 
-const TICKER = ["FITDAY", "WEAR YOUR STORY", "STREET READY", "NO OUTFIT NO PARTY", "DROP YOUR LOOK", "STAY VOLT"];
+const TICKER = ["ticker.story", "ticker.ready", "ticker.party", "ticker.drop", "ticker.volt"] as const;
 
 export function AppShell({ title, eyebrow, action, children, variant = "default" }: {
   title: string; eyebrow?: string; action?: ReactNode; children: ReactNode; variant?: "default" | "home";
@@ -16,32 +18,10 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   const router = useRouter();
   const { t } = useI18n();
 
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const { user, ready: authReady } = useSessionUser();
   const [busy, setBusy] = useState(false);
-  const loop = [...TICKER, ...TICKER, ...TICKER, ...TICKER];
-
-  useEffect(() => {
-    let alive = true;
-    let supabase: SupabaseClient;
-    try { supabase = createClient() as SupabaseClient; }
-    catch (e) {
-      console.error("💥 [shell] client supabase:", e);
-      queueMicrotask(() => { if (alive) setAuthReady(true); });
-      return () => { alive = false; };
-    }
-    void supabase.auth.getUser().then((res: { data: { user: User | null }; error: AuthError | null }) => {
-      if (!alive) return;
-      if (res.error) console.warn("⚠️ [shell] getUser:", res.error.message);
-      setUser(res.data.user ?? null);
-      setAuthReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
-      if (!alive) return;
-      setUser(session?.user ?? null);
-    });
-    return () => { alive = false; sub.subscription.unsubscribe(); };
-  }, []);
+  const words = ["FITDAY", ...TICKER.map((key) => t(key))];
+  const loop = [...words, ...words, ...words, ...words];
 
   async function logout() {
     setBusy(true);
@@ -62,7 +42,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
     ? <span className="btn btn-quiet" style={{ opacity: .5 }}>…</span>
     : user
       ? <button className="btn btn-quiet" onClick={logout} disabled={busy}><LogOut size={13} /> {busy ? "…" : t("nav.signOut")}</button>
-      : <Link className="btn btn-primary" href="/login"><LogIn size={13} /> {t("nav.signIn")}</Link>;
+      : <Link className="btn btn-primary" href={loginHref(pathname)}><LogIn size={13} /> {t("nav.signIn")}</Link>;
 
   const NAV = [
     { href: "/", label: t("nav.today"), icon: LayoutGrid },
@@ -109,8 +89,8 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
       <div className="content">
         <div className="ticker" aria-hidden="true">
           <div className="ticker-track">
-            {loop.map((t, i) => (
-              <span className="ticker-item" key={i}>{t} <span className="ticker-star">★</span></span>
+            {loop.map((word, i) => (
+              <span className="ticker-item" key={i}>{word} <span className="ticker-star">★</span></span>
             ))}
           </div>
         </div>

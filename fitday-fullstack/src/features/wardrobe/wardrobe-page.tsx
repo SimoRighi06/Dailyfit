@@ -6,12 +6,14 @@ import { AppShell } from "@/app/components/app-shell";
 import { GarmentDrawer } from "@/app/components/garment-drawer";
 import { GarmentForm } from "@/features/wardrobe/components/garment-form";
 import { GarmentInventory, type WardrobeSort } from "@/features/wardrobe/components/garment-inventory";
-import { LAUNDRY_META, safeJson } from "@/lib/garment-utils";
+import { safeJson } from "@/lib/garment-utils";
+import { localizeApiMessage, statusTranslationKey, useI18n } from "@/lib/i18n";
 import type { Garment, GarmentCategory, LaundryStatus } from "@/types/wardrobe";
 
 const VIEW_KEY = "fitday.wardrobe.view";
 
 export function WardrobePage() {
+  const { t } = useI18n();
   const [garments, setGarments] = useState<Garment[]>([]);
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
@@ -47,9 +49,14 @@ export function WardrobePage() {
     void load()
       .then(items => { if (active) setGarments(items); })
       .catch((error: unknown) => {
-        if (active) notify(error instanceof Error ? error.message : "Errore caricamento guardaroba");
+        console.error("Errore caricamento guardaroba:", error);
+        if (active) notify(t("wardrobe.loadError"));
       })
       .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [load, notify, t]);
+
+  useEffect(() => {
     try {
       const saved = JSON.parse(localStorage.getItem(VIEW_KEY) ?? "null");
       if (saved) {
@@ -65,8 +72,7 @@ export function WardrobePage() {
     }
     const garmentId = new URLSearchParams(window.location.search).get("g");
     if (garmentId) setDrawerId(garmentId);
-    return () => { active = false; };
-  }, [load, notify]);
+  }, []);
 
   const visible = useMemo(() => {
     let items = garments.filter(garment =>
@@ -81,9 +87,9 @@ export function WardrobePage() {
   function saveView() {
     try {
       localStorage.setItem(VIEW_KEY, JSON.stringify({ q: query, cat: category, status, sort }));
-      notify("VISTA SALVATA");
+      notify(t("wardrobe.viewSaved"));
     } catch (error) {
-      notify("Impossibile salvare la vista.");
+      notify(t("wardrobe.viewError"));
       console.error("Errore salvataggio filtri guardaroba:", error);
     }
   }
@@ -95,9 +101,9 @@ export function WardrobePage() {
     setSort("new");
     try {
       localStorage.removeItem(VIEW_KEY);
-      notify("VISTA RESETTATA");
+      notify(t("wardrobe.viewReset"));
     } catch (error) {
-      notify("Filtri reimpostati, ma non è stato possibile aggiornare la memoria locale.");
+      notify(t("wardrobe.viewError"));
       console.error("Errore rimozione filtri salvati:", error);
     }
   }
@@ -107,7 +113,7 @@ export function WardrobePage() {
   };
 
   async function patchStatus(ids: string[], nextStatus: LaundryStatus) {
-    const previousGarments = garments;
+    const previousStatus = new Map(garments.map(garment => [garment.id, garment.laundry_status]));
     setGarments(current => current.map(garment => ids.includes(garment.id) ? { ...garment, laundry_status: nextStatus } : garment));
     const results = await Promise.allSettled(ids.map(async id => {
       const response = await fetch(`/api/garments/${id}`, {
@@ -120,16 +126,25 @@ export function WardrobePage() {
       return payload.garment as Garment;
     }));
     const updated = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
-    const failed = results.length - updated.length;
+    const failedIds = ids.filter((_, index) => results[index].status === "rejected");
     setGarments(current => current.map(garment => updated.find(item => item.id === garment.id) ?? garment));
-    if (failed) {
-      setGarments(previousGarments);
-      notify(`ERRORE STATO SU ${failed} CAPI`);
+    if (failedIds.length) {
       console.error("Aggiornamento stato fallito per alcuni capi.", results);
+      try {
+        // Il server è la fonte di verità: una richiesta "fallita" potrebbe essere stata salvata.
+        setGarments(await load());
+      } catch (error: unknown) {
+        console.error("Impossibile ricaricare il guardaroba.", error);
+        // Senza rete si ripristinano solo i capi falliti, mai quelli già salvati.
+        setGarments(current => current.map(garment => failedIds.includes(garment.id)
+          ? { ...garment, laundry_status: previousStatus.get(garment.id) ?? garment.laundry_status }
+          : garment));
+      }
+      notify(t("wardrobe.bulkPartial", { failed: failedIds.length }));
     } else {
-      notify(`${ids.length} CAPI → ${LAUNDRY_META[nextStatus].it}`);
+      notify(t("wardrobe.bulkDone", { count: ids.length, status: t(statusTranslationKey(nextStatus)) }));
     }
-    setSelected(new Set());
+    setSelected(new Set(failedIds));
   }
 
   async function removeGarments(items: Garment[]) {
@@ -162,7 +177,7 @@ export function WardrobePage() {
       }));
       const restored = results.flatMap(result => result.status === "fulfilled" ? [result.value] : []);
       setGarments(current => [...restored, ...current]);
-      notify(restored.length === items.length ? "RIPRISTINATO" : `RIPRISTINATI ${restored.length}/${items.length}`);
+      notify(restored.length === items.length ? t("wardrobe.restored") : t("wardrobe.restoredPartial", { count: restored.length, total: items.length }));
       if (restored.length !== items.length) console.error("Ripristino fallito per alcuni capi.", results);
     };
 
@@ -175,16 +190,16 @@ export function WardrobePage() {
       setLoading(true);
       try {
         setGarments(await load());
-        notify(`ERRORE ELIMINAZIONE SU ${failed} CAPI`);
+        notify(t("wardrobe.deleteFailed", { failed }));
       } catch (error: unknown) {
-        notify(error instanceof Error ? error.message : "Errore aggiornamento guardaroba");
+        notify(error instanceof Error ? localizeApiMessage(error.message, t) : t("wardrobe.loadError"));
         console.error("Impossibile ricaricare il guardaroba dopo un errore di eliminazione.", error);
       } finally {
         setLoading(false);
       }
       console.error("Eliminazione fallita per alcuni capi.", results);
     } else {
-      notify(items.length === 1 ? `ELIMINATO: ${items[0].name.toUpperCase()}` : `${items.length} CAPI ELIMINATI`, undo);
+      notify(items.length === 1 ? t("wardrobe.deletedOne", { name: items[0].name }) : t("wardrobe.deletedMany", { count: items.length }), undo);
     }
   }
 
@@ -197,7 +212,7 @@ export function WardrobePage() {
   });
 
   return (
-    <AppShell title="Il tuo guardaroba" eyebrow="Ogni capo, sotto controllo" action={null}>
+    <AppShell title={t("wardrobe.title")} eyebrow={t("wardrobe.pageEyebrow")} action={null}>
       <div className="stack">
         <GarmentForm
           onCreated={garment => setGarments(current => [garment, ...current])}
@@ -246,10 +261,10 @@ export function WardrobePage() {
                 void undoAction?.();
               }}
             >
-              UNDO
+              {t("common.undo")}
             </button>
           )}
-          <button className="toast-x" onClick={() => setToast(null)} aria-label="Chiudi"><X size={13} /></button>
+          <button className="toast-x" onClick={() => setToast(null)} aria-label={t("common.close")}><X size={13} /></button>
         </div>
       )}
     </AppShell>

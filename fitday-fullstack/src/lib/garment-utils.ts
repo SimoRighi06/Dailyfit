@@ -38,10 +38,11 @@ export type ApiJsonPayload = {
   outfits?: Outfit[];
   error?: string;
   missing?: string[];
+  source?: "ai" | "rules";
 };
 
 export async function safeJson(res: Response): Promise<ApiJsonPayload | null> {
   const text = await res.text();
   try { return JSON.parse(text) as ApiJsonPayload; }
   catch { console.error("⚠️ Risposta non-JSON →", res.status, text.slice(0, 300)); return null; }
-}
+}

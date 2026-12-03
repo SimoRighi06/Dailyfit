@@ -6,22 +6,14 @@ export const PLAN_LIMITS: Record<PlanId, { maxGarments: number; dailyGenerations
   pro: { maxGarments: Infinity, dailyGenerations: 50, aiOutfits: true },
 };
 
+/** I valori `*Key` sono chiavi di traduzione (vedi lib/i18n). */
 export const PRO_PRICES = {
-  monthly: { label: "Mensile", amount: "3,99 €", period: "/mese" },
-  yearly: { label: "Annuale", amount: "29,99 €", period: "/anno", note: "2,50 €/mese · risparmi il 37%" },
+  monthly: { labelKey: "pro.monthly", amount: "3,99 €", periodKey: "pro.perMonth" },
+  yearly: { labelKey: "pro.yearly", amount: "29,99 €", periodKey: "pro.perYear", noteKey: "pro.yearlyNote" },
 } as const;
 
 export type BillingInterval = keyof typeof PRO_PRICES;
 
-export const PRO_FEATURES = [
-  "Capi illimitati nel guardaroba",
-  "Look scelti dall'AI in base all'occasione",
-  "Fino a 50 look generati al giorno",
-  "Novità in arrivo per prime: foto vere dei capi sull'avatar",
-];
+export const PRO_FEATURES = ["pro.f.unlimited", "pro.f.ai", "pro.f.fifty", "pro.f.soon"] as const;
 
-export const FREE_FEATURES = [
-  "Fino a 30 capi",
-  "3 look generati al giorno",
-  "Avatar 3D vestito con i colori dei tuoi capi",
-];
+export const FREE_FEATURES = ["pro.f.thirty", "pro.f.three", "pro.f.avatar"] as const;

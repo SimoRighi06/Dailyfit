@@ -5,20 +5,21 @@ import { ArrowUpRight, Check, Save, Shuffle } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
-import { useI18n } from "@/lib/i18n";
+import { localizeApiMessage, statusTranslationKey, useI18n, type TranslationKey } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";
 import { AppearancePanel } from "./appearance-panel";
 import { BOTTOM_CATEGORIES, TOP_CATEGORIES } from "@/lib/outfit-engine";
 import type { Garment, Outfit } from "@/types/wardrobe";
+import { RequireAuth } from "@/app/components/require-auth";
 import "./avatar-page.css";
 
 type Slot = "top" | "bottom" | "shoes";
 type Selection = Record<Slot, string | null>;
 
-const SLOTS: { key: Slot; label: string; match: (g: Garment) => boolean }[] = [
-  { key: "top", label: "Sopra", match: (g) => TOP_CATEGORIES.includes(g.category) },
-  { key: "bottom", label: "Sotto", match: (g) => BOTTOM_CATEGORIES.includes(g.category) },
-  { key: "shoes", label: "Scarpe", match: (g) => g.category === "shoes" },
+const SLOTS: { key: Slot; label: TranslationKey; match: (g: Garment) => boolean }[] = [
+  { key: "top", label: "slot.top", match: (g) => TOP_CATEGORIES.includes(g.category) },
+  { key: "bottom", label: "slot.bottom", match: (g) => BOTTOM_CATEGORIES.includes(g.category) },
+  { key: "shoes", label: "slot.shoes", match: (g) => g.category === "shoes" },
 ];
 
 const today = () => {
@@ -38,6 +39,14 @@ function selectionFromOutfit(outfit: Outfit | null): Selection {
 }
 
 export default function AvatarPage() {
+  return (
+    <RequireAuth titleKey="nav.avatar" descriptionKey="gate.avatar">
+      <AvatarStudio />
+    </RequireAuth>
+  );
+}
+
+function AvatarStudio() {
   const { t } = useI18n();
   const avatarCtl = useAvatar();
   const { avatar } = avatarCtl;
@@ -47,14 +56,12 @@ export default function AvatarPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const [authError, setAuthError] = useState(false);
 
   const load = useCallback(async () => {
     const [gRes, oRes] = await Promise.all([
       fetch("/api/garments", { cache: "no-store" }),
       fetch(`/api/outfits/today?date=${today()}`, { cache: "no-store" }),
     ]);
-    if (gRes.status === 401) { setAuthError(true); setLoading(false); return; }
     const gp = await safeJson(gRes);
     const op = await safeJson(oRes);
     setGarments(gp?.garments ?? []);
@@ -109,11 +116,11 @@ export default function AvatarPage() {
         body: JSON.stringify({ date: today(), garment_ids: ids, occasion: "avatar" }),
       });
       const p = await safeJson(res);
-      if (!res.ok) throw new Error(p?.error ?? "Salvataggio non riuscito.");
+      if (!res.ok) throw new Error(p?.error ? localizeApiMessage(p.error, t) : t("avatar.saveFailed"));
       setSavedSelection(selected);
-      setMessage("Look salvato come look di oggi.");
+      setMessage(t("avatar.savedToday"));
     } catch (e) {
-      setMessage(e instanceof Error ? e.message : "Salvataggio non riuscito.");
+      setMessage(e instanceof Error ? e.message : t("avatar.saveFailed"));
     } finally {
       setSaving(false);
     }
@@ -122,17 +129,17 @@ export default function AvatarPage() {
   return (
     <AppShell
       title={t("nav.avatar")}
-      eyebrow="Scegli i capi, l'avatar li indossa"
+      eyebrow={t("avatar.pageEyebrow")}
       action={
         <Link className="btn btn-primary" href="/outfits">
-          VAI AI LOOK <ArrowUpRight size={13} />
+          {t("avatar.goOutfits")} <ArrowUpRight size={13} />
         </Link>
       }
     >
       <div className="avatar-layout">
         <section className="card avatar-stage" style={{ boxShadow: "var(--shadow-lg)" }}>
           {avatarCtl.loading ? (
-            <div className="loading" style={{ padding: 24 }}>Preparo il tuo avatar…</div>
+            <div className="loading" style={{ padding: 24 }}>{t("avatar.preparing")}</div>
           ) : (
             <AvatarViewer
               key={avatar.modelUrl}
@@ -154,8 +161,8 @@ export default function AvatarPage() {
         <AppearancePanel {...avatarCtl} />
         <section className="card card-pad avatar-closet">
           <SectionHeader
-            title="Vesti l'avatar"
-            note="Tocca un capo per indossarlo · tocca di nuovo per toglierlo"
+            title={t("avatar.dressTitle")}
+            note={t("avatar.dressNote")}
             action={
               <button type="button" className="btn btn-quiet" onClick={shuffle} disabled={loading || garments.length === 0}>
                 <Shuffle size={13} /> MIX
@@ -163,26 +170,19 @@ export default function AvatarPage() {
             }
           />
 
-          {loading && <div className="loading" style={{ padding: 12 }}>Apro il guardaroba…</div>}
-          {authError && (
-            <div className="empty-state">
-              <div className="card-title">Accedi per vestire l&apos;avatar</div>
-              <Link className="btn btn-primary" style={{ marginTop: 10 }} href="/login">{t("nav.signIn")}</Link>
-            </div>
-          )}
-
-          {!loading && !authError && SLOTS.map(({ key, label, match }) => {
+          {loading && <div className="loading" style={{ padding: 12 }}>{t("avatar.openingWardrobe")}</div>}
+          {!loading && SLOTS.map(({ key, label, match }) => {
             const options = garments.filter(match);
             return (
               <div className="closet-slot" key={key}>
                 <div className="closet-slot-head">
-                  <span>{label}</span>
+                  <span>{t(label)}</span>
                   <span className="closet-slot-current">{worn[key]?.name ?? "—"}</span>
                 </div>
                 {options.length === 0 ? (
-                  <Link className="closet-empty" href="/wardrobe">+ Aggiungi un capo di questa categoria</Link>
+                  <Link className="closet-empty" href="/wardrobe">{t("avatar.addCategory")}</Link>
                 ) : (
-                  <div className="closet-row" role="listbox" aria-label={label}>
+                  <div className="closet-row" role="listbox" aria-label={t(label)}>
                     {options.map((g) => {
                       const active = selected[key] === g.id;
                       const photo = garmentImageUrl(g);
@@ -194,7 +194,7 @@ export default function AvatarPage() {
                           aria-selected={active}
                           className={`closet-item${active ? " is-active" : ""}${g.laundry_status !== "clean" ? " is-dirty" : ""}`}
                           onClick={() => toggle(key, g.id)}
-                          title={`${g.name}${g.laundry_status !== "clean" ? " (non pulito)" : ""}`}
+                          title={`${g.name}${g.laundry_status !== "clean" ? ` (${t(statusTranslationKey(g.laundry_status))})` : ""}`}
                         >
                           <span className="closet-thumb" style={{ background: colorHex(g.color_hex ?? g.color) }}>
                             {photo ? (
@@ -215,12 +215,12 @@ export default function AvatarPage() {
             );
           })}
 
-          {!loading && !authError && (
+          {!loading && (
             <div className="closet-actions">
               <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !complete || !dirty}>
-                <Save size={13} /> {saving ? "…" : !dirty ? "LOOK SALVATO" : "SALVA COME LOOK DI OGGI"}
+                <Save size={13} /> {saving ? "…" : !dirty ? t("avatar.lookSaved") : t("avatar.saveToday")}
               </button>
-              {!complete && <span className="small">Scegli sopra, sotto e scarpe per salvare.</span>}
+              {!complete && <span className="small">{t("avatar.chooseAll")}</span>}
               {message && <span className="small" role="status">{message}</span>}
             </div>
           )}

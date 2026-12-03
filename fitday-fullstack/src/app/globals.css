@@ -2714,3 +2714,16 @@ svg {
     display: none !important;
   }
 }
+
+/* --- Accesso richiesto, onboarding, accessibilità --- */
+.auth-gate { display: grid; justify-items: center; gap: 12px; text-align: center; padding-block: 48px; }
+.auth-gate p { max-width: 46ch; }
+.readiness { display: grid; gap: 12px; justify-items: start; margin-bottom: 24px; }
+.readiness-list { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; gap: 8px; }
+.readiness-list li { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; border: 2px dashed var(--ink); padding: 10px 12px; }
+.readiness-list li.done { border-style: solid; background: var(--volt); }
+.login-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; }
+.login-form { display: grid; gap: 13px; }
+.link-button { background: transparent; border: 0; padding: 0; text-decoration: underline; cursor: pointer; justify-self: start; }
+.dropzone:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
+a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #2f6bff; outline-offset: 2px; }

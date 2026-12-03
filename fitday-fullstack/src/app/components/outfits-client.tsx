@@ -4,14 +4,14 @@ import Link from "next/link";
 import { RefreshCw, Sparkles, CalendarDays, Shirt, CheckCircle2, WashingMachine, Trash2, History, X } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer";
-import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, localizeMissingItems, useI18n } from "@/lib/i18n";
+import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, localizeMissingItems, statusTranslationKey, useI18n } from "@/lib/i18n";
 import { categoryInitials, colorHex, garmentImageUrl, LAUNDRY_META, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
 
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 export function OutfitsClient() {
-  const { language, t, setLanguage } = useI18n();
+  const { language, t } = useI18n();
   const L = (it: string, en: string, de: string) => language === "it" ? it : language === "de" ? de : en;
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [hist, setHist] = useState<Outfit[]>([]);
@@ -48,22 +48,35 @@ export function OutfitsClient() {
 
   async function generate() {
     setGenerating(true); setMessage("");
-    const res = await fetch("/api/outfits/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), language }) });
-    const p = await safeJson(res);
-    if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError"));
-    else { setOutfit(p?.outfit ?? null); setMessage(p?.missing?.length ? t("outfits.missing", { items: localizeMissingItems(p.missing, t) }) : t("outfits.ready")); void loadHist(); }
-    setGenerating(false);
+    try {
+      const res = await fetch("/api/outfits/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), language }) });
+      const p = await safeJson(res);
+      if (p?.missing?.length) setMessage(t("outfits.missing", { items: localizeMissingItems(p.missing, t) }));
+      else if (res.status === 429) setMessage(t("outfits.limit"));
+      else if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError"));
+      else {
+        setOutfit(p?.outfit ?? null);
+        setMessage(`${t("outfits.ready")} ${p?.source === "ai" ? t("outfits.byAi") : t("outfits.byRules")}`);
+        void loadHist();
+      }
+    } catch (e) {
+      console.error("[outfits] generazione:", e);
+      setMessage(t("outfits.networkError"));
+    } finally {
+      setGenerating(false);
+    }
   }
 
   async function toggleLaundry(g: Garment) {
     const next = g.laundry_status === "clean" ? "dirty" : "clean";
-    const res = await fetch(`/api/garments/${g.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ laundry_status: next }) });
+    const res = await fetch(`/api/garments/${g.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ laundry_status: next }) }).catch(() => null);
+    if (!res) { setMessage(t("outfits.networkError")); return; }
     const p = await safeJson(res);
-    if (!res.ok || !p?.garment) { setMessage(p?.error ?? `Errore stato (${res.status})`); return; }
+    if (!res.ok || !p?.garment) { setMessage(p?.error ? localizeApiMessage(p.error, t) : t("wardrobe.updateError")); return; }
     const updated = p.garment;
     setOutfit(prev => prev ? { ...prev, items: (prev.items ?? []).map(x => x.id === g.id ? updated : x) } : prev);
     setHist(prev => prev.map(o => ({ ...o, items: (o.items ?? []).map(x => x.id === g.id ? updated : x) })));
-    setMessage(`${g.name}: ${language === "it" ? LAUNDRY_META[next as "clean" | "dirty"].it : LAUNDRY_META[next as "clean" | "dirty"].en}`);
+    setMessage(`${g.name}: ${t(statusTranslationKey(next))}`);
   }
 
   const byDate = useMemo(() => new Map(hist.map(o => [o.outfit_date, o])), [hist]);
@@ -86,7 +99,7 @@ export function OutfitsClient() {
     const res = await fetch("/api/outfits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), garment_ids: ids, title: o.title, rationale: o.rationale }) });
     const p = await safeJson(res);
     setBusy(false);
-    if (!res.ok || !p?.outfit) { notify(p?.error ?? `Errore riuso (${res.status})`); return; }
+    if (!res.ok || !p?.outfit) { notify(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError")); return; }
     const dirty = (p.outfit.items ?? []).filter((g: Garment) => g.laundry_status !== "clean").length;
     setOutfit(p.outfit); setSelDate(today()); void loadHist();
     notify(dirty ? L(`LOOK RIUSATO · ${dirty} CAPI NON PRONTI`, `LOOK REUSED · ${dirty} PIECES NOT READY`, `LOOK ERNEUT · ${dirty} TEILE NICHT BEREIT`) : L("LOOK RIUSATO OGGI", "LOOK REUSED TODAY", "LOOK HEUTE ERNEUT"));
@@ -97,7 +110,7 @@ export function OutfitsClient() {
     const res = await fetch(`/api/outfits/${o.id}`, { method: "DELETE" });
     const p = await safeJson(res);
     setBusy(false);
-    if (!res.ok) { notify(p?.error ?? `Errore eliminazione (${res.status})`); return; }
+    if (!res.ok) { notify(p?.error ? localizeApiMessage(p.error, t) : t("wardrobe.deleteError")); return; }
     setHist(prev => prev.filter(x => x.id !== o.id));
     if (selDate === o.outfit_date) setSelDate(null);
     if (outfit?.id === o.id) setOutfit(null);
@@ -106,7 +119,7 @@ export function OutfitsClient() {
       const r = await fetch("/api/outfits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: o.outfit_date, garment_ids: ids, title: o.title, rationale: o.rationale }) });
       const rp = await safeJson(r);
       if (r.ok && rp?.outfit) { void loadHist(); notify(L("LOOK RIPRISTINATO", "LOOK RESTORED", "LOOK WIEDERHERGESTELLT")); }
-      else notify(rp?.error ?? "Errore ripristino");
+      else notify(rp?.error ? localizeApiMessage(rp.error, t) : t("wardrobe.unexpectedError"));
     });
   }
 
@@ -119,12 +132,7 @@ export function OutfitsClient() {
 
   return (
     <AppShell title={t("outfits.title")} eyebrow={t("outfits.eyebrow")}
-      action={<>
-        <select className="input lang-select" value={language} onChange={e => setLanguage(e.target.value as typeof language)} aria-label="Language">
-          <option value="it">IT · ITALIANO</option><option value="en">EN · ENGLISH</option><option value="de">DE · DEUTSCH</option>
-        </select>
-        <button className="btn btn-primary" onClick={generate} disabled={generating}>{generating ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />} {generating ? t("outfits.generating") : t("outfits.generate")}</button>
-      </>}>
+      action={<button className="btn btn-primary" onClick={generate} disabled={generating}>{generating ? <RefreshCw size={14} className="animate-spin" /> : <Sparkles size={14} />} {generating ? t("outfits.generating") : t("outfits.generate")}</button>}>
       <div className="stack">
         <section className="card hero-today">
           <div className="hero-copy">
@@ -132,7 +140,7 @@ export function OutfitsClient() {
             <h2>{t("outfits.todayFirst")}<br />{t("outfits.todaySecond")}</h2>
             <p>{language === "it" && outfit?.rationale ? outfit.rationale : t("outfits.description")}</p>
             <button className="btn btn-primary" style={{ marginTop: 17 }} onClick={generate} disabled={generating}>{generating ? t("outfits.generating") : t("outfits.regenerate")} <RefreshCw size={13} /></button>
-            {message && <p className="small muted" style={{ marginTop: 12 }}>{message}</p>}
+            {message && <p className="small muted" style={{ marginTop: 12 }} role="status">{message}</p>}
           </div>
           <div className="hero-stage">
             <AvatarViewer height={380} topColor={colorHex(top?.color_hex ?? top?.color)} bottomColor={colorHex(bottom?.color_hex ?? bottom?.color)} shoeColor={colorHex(shoes?.color_hex ?? shoes?.color)} topPhoto={garmentImageUrl(top)} bottomPhoto={garmentImageUrl(bottom)} shoePhoto={garmentImageUrl(shoes)} />
@@ -146,7 +154,7 @@ export function OutfitsClient() {
           ) : (
             <div className="outfit-list">
               {items.map(g => {
-                const url = garmentImageUrl(g); const meta = LAUNDRY_META[g.laundry_status];
+                const url = garmentImageUrl(g);
                 return (
                   <div className="outfit-item" key={g.id}>
                     <div className="outfit-swatch" style={{ background: `${colorHex(g.color_hex ?? g.color)}22`, overflow: "hidden" }}>
@@ -157,7 +165,7 @@ export function OutfitsClient() {
                     </div>
                     <div style={{ flex: 1 }}><div className="garment-name">{g.name}</div><div className="garment-meta">{g.brand || t(categoryTranslationKey(g.category))} · {g.color} · {t(fitTranslationKey(g.fit))}</div></div>
                     <button className={`btn ${g.laundry_status === "clean" ? "btn-primary" : ""}`} style={{ padding: "8px 12px", fontSize: 10 }} onClick={() => toggleLaundry(g)}>
-                      {g.laundry_status === "clean" ? <><CheckCircle2 size={12} /> {t("status.clean")}</> : <><WashingMachine size={12} /> {language === "it" ? meta.it : meta.en}</>}
+                      {g.laundry_status === "clean" ? <><CheckCircle2 size={12} /> {t("status.clean")}</> : <><WashingMachine size={12} /> {t(statusTranslationKey(g.laundry_status))}</>}
                     </button>
                     <Link className="btn btn-quiet" style={{ padding: "8px 12px", fontSize: 10 }} href={`/wardrobe?g=${g.id}`}>{L("DETTAGLIO", "DETAIL", "DETAIL")}</Link>
                   </div>
@@ -226,8 +234,8 @@ export function OutfitsClient() {
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={u} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                       ) : <span style={{ fontFamily: "var(--ff-display)", fontSize: 16 }}>{categoryInitials(g.category)}</span>}</div>
-                      <div style={{ flex: 1 }}><div className="garment-name">{g.name}</div><div className="garment-meta">{g.brand || g.category} · {g.color}</div></div>
-                      <span className={`pill ${LAUNDRY_META[g.laundry_status].pill}`}>{language === "it" ? LAUNDRY_META[g.laundry_status].it : LAUNDRY_META[g.laundry_status].en}</span>
+                      <div style={{ flex: 1 }}><div className="garment-name">{g.name}</div><div className="garment-meta">{g.brand || t(categoryTranslationKey(g.category))} · {g.color}</div></div>
+                      <span className={`pill ${LAUNDRY_META[g.laundry_status].pill}`}>{t(statusTranslationKey(g.laundry_status))}</span>
                     </div>
                   );
                 })}
@@ -240,10 +248,10 @@ export function OutfitsClient() {
       {toast && (
         <div className="toast" role="status">
           <span>{toast.msg}</span>
-          {toast.undo && <button className="btn btn-primary" onClick={() => { const u = toast.undo; setToast(null); if (timer.current) clearTimeout(timer.current); u?.(); }}>UNDO</button>}
-          <button className="toast-x" onClick={() => setToast(null)} aria-label="Chiudi"><X size={13} /></button>
+          {toast.undo && <button className="btn btn-primary" onClick={() => { const u = toast.undo; setToast(null); if (timer.current) clearTimeout(timer.current); u?.(); }}>{t("common.undo")}</button>}
+          <button className="toast-x" onClick={() => setToast(null)} aria-label={t("common.close")}><X size={13} /></button>
         </div>
       )}
     </AppShell>
   );
-}
+}

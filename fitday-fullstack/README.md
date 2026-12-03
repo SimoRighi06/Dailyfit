@@ -21,6 +21,7 @@ src/
 │   ├── components/              # Componenti condivisi dall’app
 │   └── <route>/page.tsx         # Entry point delle pagine
 ├── features/
+│   ├── avatar/                  # Componenti e utility dell’avatar
 │   └── wardrobe/                # Interfaccia e logica specifiche del guardaroba
 │       ├── components/          # Form e inventario dei capi
 │       └── wardrobe-page.tsx    # Stato, filtri e operazioni del guardaroba
@@ -61,7 +62,7 @@ Le pagine in `src/app` sono entry point del router. La logica specifica di una f
    Copy-Item .env.example .env.local
    ```
 
-3. Applica la migrazione `supabase/migrations/20261116000100_initial_schema.sql` dal SQL Editor di Supabase oppure tramite Supabase CLI:
+3. Applica **tutte** le migrazioni in `supabase/migrations/`, in ordine di nome, dal SQL Editor di Supabase oppure tramite Supabase CLI:
 
    ```bash
    npx supabase login
@@ -111,7 +112,16 @@ La selezione degli outfit usa una modalità deterministica quando l’integrazio
 | `GET` | `/api/outfits/today?date=YYYY-MM-DD` | Outfit del giorno per una data |
 | `POST` | `/api/outfits/generate` | Generazione di un outfit |
 | `DELETE` | `/api/outfits/:id` | Eliminazione di un outfit |
-| `GET`, `PATCH` | `/api/avatar` | Lettura e aggiornamento del profilo avatar |
+| `GET`, `PATCH`, `POST`, `DELETE` | `/api/avatar` | Profilo avatar e modello `.glb` personale |
+| `GET` | `/api/billing/status` | Piano e utilizzo |
+| `POST` | `/api/billing/checkout`, `/api/billing/portal` | Abbonamento Stripe |
+| `POST` | `/api/billing/webhook` | Eventi Stripe |
+
+Per Stripe vedi le variabili in `.env.example`.
+
+## Accesso e recupero password
+
+Guardaroba, Outfit e Avatar richiedono una sessione; dopo il login si torna alla pagina di partenza. Per il recupero password aggiungi `<URL_APP>/reset-password` (per esempio `http://localhost:3000/reset-password`) in Supabase → Authentication → URL Configuration → Redirect URLs.
 
 Le route server-side usano la sessione Supabase dell’utente. L’accesso ai dati deve continuare a essere limitato da policy Row Level Security oltre ai controlli applicativi.
 
@@ -152,6 +162,7 @@ npm run build      # Build di produzione Next.js
 4. Valutare un avatar riggato e asset 3D di capi prima di presentare la funzione come prova virtuale realistica.
 5. Esporre le API documentate anche a un eventuale client mobile.
 
+
 ```
 fitday-fullstack
 ├─ ARCHITECTURE.md
@@ -168,13 +179,21 @@ fitday-fullstack
 ├─ public
 │  ├─ favicon.svg
 │  ├─ HeaderTOP.jpg
-│  └─ home-hero.webp
+│  ├─ home-hero.webp
+│  └─ model.glb
 ├─ README.md
 ├─ src
 │  ├─ app
 │  │  ├─ api
 │  │  │  ├─ avatar
 │  │  │  │  └─ route.ts
+│  │  │  ├─ billing
+│  │  │  │  ├─ portal
+│  │  │  │  │  └─ route.ts
+│  │  │  │  ├─ status
+│  │  │  │  │  └─ route.ts
+│  │  │  │  └─ webhook
+│  │  │  │     └─ route.ts
 │  │  │  ├─ garments
 │  │  │  │  ├─ route.ts
 │  │  │  │  └─ [id]
@@ -188,6 +207,8 @@ fitday-fullstack
 │  │  │     └─ [id]
 │  │  │        └─ route.ts
 │  │  ├─ avatar
+│  │  │  ├─ appearance-panel.tsx
+│  │  │  ├─ avatar-page.css
 │  │  │  └─ page.tsx
 │  │  ├─ components
 │  │  │  ├─ app-shell.tsx
@@ -195,8 +216,7 @@ fitday-fullstack
 │  │  │  ├─ avatar.css
 │  │  │  ├─ dashboard-client.tsx
 │  │  │  ├─ garment-drawer.tsx
-│  │  │  ├─ outfits-client.tsx
-│  │  │  └─ wardrobe-client.tsx
+│  │  │  └─ outfits-client.tsx
 │  │  ├─ globals.css
 │  │  ├─ layout.tsx
 │  │  ├─ login
@@ -204,9 +224,27 @@ fitday-fullstack
 │  │  ├─ outfits
 │  │  │  └─ page.tsx
 │  │  ├─ page.tsx
+│  │  ├─ pro
+│  │  │  ├─ page.tsx
+│  │  │  └─ pro.css
 │  │  └─ wardrobe
 │  │     └─ page.tsx
 │  ├─ features
+│  │  ├─ avatar
+│  │  │  ├─ components
+│  │  │  │  ├─ controls-panel.tsx
+│  │  │  │  ├─ face.tsx
+│  │  │  │  ├─ hair.tsx
+│  │  │  │  ├─ human-model.tsx
+│  │  │  │  ├─ looks-bar.tsx
+│  │  │  │  ├─ viewer.tsx
+│  │  │  │  └─ wardrobe-picker.tsx
+│  │  │  └─ lib
+│  │  │     ├─ image.ts
+│  │  │     ├─ presets.ts
+│  │  │     ├─ storages.ts
+│  │  │     ├─ types.ts
+│  │  │     └─ use-garment-asset.ts
 │  │  └─ wardrobe
 │  │     ├─ components
 │  │     │  ├─ garment-form.tsx
@@ -214,14 +252,23 @@ fitday-fullstack
 │  │     └─ wardrobe-page.tsx
 │  ├─ lib
 │  │  ├─ ai-outfit.ts
+│  │  ├─ avatar-config.ts
+│  │  ├─ avatar-dress.ts
 │  │  ├─ garment-utils.ts
 │  │  ├─ http.ts
 │  │  ├─ i18n.tsx
 │  │  ├─ outfit-engine.ts
+│  │  ├─ plans.ts
+│  │  ├─ server
+│  │  │  ├─ api.ts
+│  │  │  ├─ billing.ts
+│  │  │  ├─ garment-input.ts
+│  │  │  └─ outfits.ts
 │  │  ├─ supabase
 │  │  │  ├─ client.ts
 │  │  │  ├─ proxy.ts
 │  │  │  └─ server.ts
+│  │  ├─ use-avatar.ts
 │  │  └─ validation
 │  │     └─ garment.ts
 │  └─ types
@@ -229,8 +276,11 @@ fitday-fullstack
 ├─ supabase
 │  ├─ config.toml
 │  └─ migrations
-│     └─ 20261116000100_initial_schema.sql
+│     ├─ 20261116000100_initial_schema.sql
+│     ├─ 20261203000100_private_photos_usage_limits.sql
+│     ├─ 20261203000200_subscriptions.sql
+│     └─ 20261203000300_avatar_profiles.sql
 ├─ tsconfig.json
 └─ tsconfig.tsbuildinfo
 
-```
+```

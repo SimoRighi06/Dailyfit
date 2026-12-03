@@ -6,8 +6,11 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUpRight, Plus, RefreshCw, Shirt, Sparkles, UserRound } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer";
-import { localizeMissingItems, useI18n } from "@/lib/i18n";
+import { categoryTranslationKey, localizeApiMessage, localizeMissingItems, useI18n } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";
+import { useSessionUser } from "@/lib/use-session";
+import { loginHref } from "@/lib/safe-next";
+import { isOutfitReady, OutfitReadiness } from "@/app/components/outfit-readiness";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
 
@@ -25,6 +28,10 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState("");
+  const [garmentsLoaded, setGarmentsLoaded] = useState(false);
+  const { user, ready } = useSessionUser();
+  const signedOut = ready && !user;
+  const userId = user?.id;
 
   const weekday = useMemo(() => {
     const locale = language === "it" ? "it-IT" : language === "de" ? "de-DE" : "en-GB";
@@ -32,6 +39,7 @@ export function DashboardClient() {
   }, [language]);
 
   const load = useCallback(async () => {
+    if (!userId) return;
     try {
       const [garmentsResponse, outfitResponse] = await Promise.all([
         fetch("/api/garments", { cache: "no-store" }),
@@ -39,7 +47,7 @@ export function DashboardClient() {
       ]);
       const garmentsPayload = await safeJson(garmentsResponse);
       const outfitPayload = await safeJson(outfitResponse);
-      if (garmentsResponse.ok) setGarments(garmentsPayload?.garments ?? []);
+      if (garmentsResponse.ok) { setGarments(garmentsPayload?.garments ?? []); setGarmentsLoaded(true); }
       else if (garmentsResponse.status !== 503) setMessage(t("dashboard.loginMessage"));
       if (outfitResponse.ok) setOutfit(outfitPayload?.outfit ?? null);
       else if (outfitResponse.status === 503) setMessage(t("dashboard.supabaseMessage"));
@@ -48,7 +56,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [t]);
+  }, [t, userId]);
 
   // The helper updates React state only after its network requests settle.
   // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -85,13 +93,14 @@ export function DashboardClient() {
       });
       const payload = await safeJson(response);
       if (!payload) throw new Error(t("dashboard.generateError"));
-      if (!response.ok) throw new Error(payload?.error ?? t("dashboard.generateError"));
-      setOutfit(payload.outfit ?? null);
       if (payload.missing?.length) {
         setMessage(t("dashboard.missing", { items: localizeMissingItems(payload.missing, t) }));
-      } else {
-        setMessage(t("dashboard.updated"));
+        return;
       }
+      if (response.status === 429) throw new Error(t("outfits.limit"));
+      if (!response.ok) throw new Error(payload.error ? localizeApiMessage(payload.error, t) : t("dashboard.generateError"));
+      setOutfit(payload.outfit ?? null);
+      setMessage(`${t("dashboard.updated")} ${payload.source === "ai" ? t("outfits.byAi") : t("outfits.byRules")}`);
       await load();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : t("dashboard.unexpectedError"));
@@ -100,6 +109,9 @@ export function DashboardClient() {
     }
   }
 
+  const needsOnboarding = Boolean(user) && garmentsLoaded && !isOutfitReady(garments);
+  const pending = !ready || (Boolean(user) && loading);
+  const noData = pending || signedOut;
   const cleanCount = garments.filter((garment) => garment.laundry_status === "clean").length;
   const dirtyCount = garments.length - cleanCount;
   const dress = useMemo(() => {
@@ -115,7 +127,7 @@ export function DashboardClient() {
   return (
     <AppShell
       variant="home"
-      title="vestiti, mostra chi sei"
+      title={t("dashboard.pageTitle")}
       eyebrow={`${weekday.charAt(0).toUpperCase() + weekday.slice(1)} · ${t("dashboard.eyebrow")}`}
       action={<Link className="btn btn-primary" href="/wardrobe"><Plus size={14} /> {t("dashboard.addGarment")}</Link>}
     >
@@ -130,16 +142,25 @@ export function DashboardClient() {
               {t("dashboard.heroTitleSecond")}
             </h2>
             <p>{t("dashboard.description")}</p>
-            <button className="btn btn-primary dashboard-hero-cta" onClick={generate} disabled={generating}>
+            {signedOut ? (
+              <Link className="btn btn-primary dashboard-hero-cta" href={loginHref("/")}>
+                <Sparkles size={15} /> {t("dashboard.signInToGenerate")}
+              </Link>
+            ) : (
+            <button className="btn btn-primary dashboard-hero-cta" onClick={generate} disabled={generating || !ready || needsOnboarding}>
               {generating ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
               {generating ? t("dashboard.generating") : t("dashboard.generate")}
             </button>
+            )}
+            {needsOnboarding && <p className="dashboard-message">{t("dashboard.completeFirst")}</p>}
             {message && <p className="dashboard-message" role="status" aria-live="polite">{message}</p>}
           </div>
           <div className="dashboard-scroll-cue" aria-hidden="true">
             <ArrowDown size={16} />
           </div>
         </section>
+
+        {needsOnboarding && <OutfitReadiness garments={garments} />}
 
         <section id="today" className="dashboard-section dashboard-today" data-scroll-reveal aria-labelledby="dashboard-today-title">
           <div className="dashboard-section-heading">
@@ -154,13 +175,12 @@ export function DashboardClient() {
               <span className="dashboard-overline dashboard-overline-dark"><Sparkles size={13} /> {t("dashboard.lookToday")}</span>
               <h3>{outfit?.title ?? t("dashboard.heroTitleFirst")}</h3>
               <p>{outfit?.rationale ?? t("dashboard.description")}</p>
-              {message && <p className="dashboard-inline-message" role="status">{message}</p>}
               <Link className="btn btn-primary" href="/outfits">
                 {t("dashboard.details")} <ArrowUpRight size={14} />
               </Link>
               {!avatarCtl.loading && !avatarCtl.signedOut && !avatar.configured && (
                 <Link className="btn btn-quiet" style={{ marginLeft: 10 }} href="/avatar">
-                  <UserRound size={14} /> Crea il tuo avatar
+                  <UserRound size={14} /> {t("dashboard.createAvatar")}
                 </Link>
               )}
             </div>
@@ -174,17 +194,19 @@ export function DashboardClient() {
               <h2 id="dashboard-wardrobe-title">{t("dashboard.recent")}</h2>
               <p>{t("dashboard.recentNote")}</p>
             </div>
-            <div className="dashboard-count">{loading ? "—" : garments.length.toString().padStart(2, "0")}</div>
+            <div className="dashboard-count">{noData ? "—" : garments.length.toString().padStart(2, "0")}</div>
           </div>
 
           <div className="dashboard-stat-row">
-            <div><span>{t("dashboard.inWardrobe")}</span><strong>{loading ? "—" : garments.length.toString().padStart(2, "0")}</strong></div>
-            <div><span>{t("dashboard.clean")}</span><strong>{loading ? "—" : cleanCount.toString().padStart(2, "0")}</strong></div>
-            <div><span>{t("dashboard.unavailable")}</span><strong>{loading ? "—" : dirtyCount.toString().padStart(2, "0")}</strong></div>
+            <div><span>{t("dashboard.inWardrobe")}</span><strong>{noData ? "—" : garments.length.toString().padStart(2, "0")}</strong></div>
+            <div><span>{t("dashboard.clean")}</span><strong>{noData ? "—" : cleanCount.toString().padStart(2, "0")}</strong></div>
+            <div><span>{t("dashboard.unavailable")}</span><strong>{noData ? "—" : dirtyCount.toString().padStart(2, "0")}</strong></div>
           </div>
 
-          {loading ? (
+          {pending ? (
             <div className="dashboard-empty">{t("dashboard.loadingWardrobe")}</div>
+          ) : signedOut ? (
+            <div className="dashboard-empty"><Shirt size={23} /><p>{t("dashboard.loginMessage")}</p></div>
           ) : garments.length === 0 ? (
             <div className="dashboard-empty">
               <Shirt size={23} />
@@ -203,7 +225,7 @@ export function DashboardClient() {
                     </div>
                     <div className="dashboard-garment-info">
                       <strong>{garment.name}</strong>
-                      <span>{garment.brand || garment.category} · {garment.color}</span>
+                      <span>{garment.brand || t(categoryTranslationKey(garment.category))} · {garment.color}</span>
                     </div>
                   </article>
                 );

@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Check, Crown } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
 import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, type BillingInterval } from "@/lib/plans";
+import { localizeApiMessage, useI18n } from "@/lib/i18n";
+import { loginHref } from "@/lib/safe-next";
 import "./pro.css";
 
 type Status = {
@@ -17,6 +19,8 @@ type Status = {
 };
 
 function ProContent() {
+  const { t, language } = useI18n();
+  const locale = language === "it" ? "it-IT" : language === "de" ? "de-DE" : "en-GB";
   const params = useSearchParams();
   const checkout = params.get("checkout");
   const [status, setStatus] = useState<Status | null>(null);
@@ -51,10 +55,10 @@ function ProContent() {
         body: JSON.stringify({ interval }),
       });
       const p = await res.json().catch(() => null);
-      if (!res.ok || !p?.url) throw new Error(p?.error ?? "Qualcosa è andato storto.");
+      if (!res.ok || !p?.url) throw new Error(p?.error ? localizeApiMessage(p.error, t) : t("pro.error"));
       window.location.href = p.url;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Qualcosa è andato storto.");
+      setError(e instanceof Error ? e.message : t("pro.error"));
       setBusy(false);
     }
   }
@@ -65,28 +69,28 @@ function ProContent() {
   return (
     <div className="pro-page">
       {checkout === "success" && (
-        <div className="notice" role="status">{isPro ? "Benvenuto in FITDAY Pro!" : "Pagamento ricevuto: sto attivando Pro…"}</div>
+        <div className="notice" role="status">{isPro ? t("pro.welcome") : t("pro.activating")}</div>
       )}
-      {checkout === "cancel" && <div className="notice error">Pagamento annullato. Nessun addebito.</div>}
+      {checkout === "cancel" && <div className="notice error">{t("pro.cancelled")}</div>}
 
       {status && (
         <section className="card card-pad pro-usage">
           <div>
-            <span className="pro-usage-label">Piano attuale</span>
-            <strong className="pro-usage-plan">{isPro ? "PRO" : "GRATIS"}</strong>
+            <span className="pro-usage-label">{t("pro.currentPlan")}</span>
+            <strong className="pro-usage-plan">{isPro ? "PRO" : t("pro.free")}</strong>
           </div>
           <div>
-            <span className="pro-usage-label">Look generati oggi</span>
+            <span className="pro-usage-label">{t("pro.generatedToday")}</span>
             <strong>{status.usage.generationsToday} / {status.usage.dailyGenerations}</strong>
           </div>
           <div>
-            <span className="pro-usage-label">Capi</span>
+            <span className="pro-usage-label">{t("pro.garments")}</span>
             <strong>{status.usage.garments}{status.usage.maxGarments ? ` / ${status.usage.maxGarments}` : ""}</strong>
           </div>
           {isPro && status.renewsAt && (
             <div>
-              <span className="pro-usage-label">{status.cancelAtPeriodEnd ? "Termina il" : "Rinnovo il"}</span>
-              <strong>{new Date(status.renewsAt).toLocaleDateString("it-IT")}</strong>
+              <span className="pro-usage-label">{status.cancelAtPeriodEnd ? t("pro.ends") : t("pro.renews")}</span>
+              <strong>{new Date(status.renewsAt).toLocaleDateString(locale)}</strong>
             </div>
           )}
         </section>
@@ -94,38 +98,38 @@ function ProContent() {
 
       <div className="pro-plans">
         <section className="card card-pad pro-plan">
-          <h2>Gratis</h2>
+          <h2>{t("pro.free")}</h2>
           <div className="pro-price">0 €</div>
-          <ul>{FREE_FEATURES.map((f) => <li key={f}><Check size={14} /> {f}</li>)}</ul>
+          <ul>{FREE_FEATURES.map((f) => <li key={f}><Check size={14} /> {t(f)}</li>)}</ul>
         </section>
 
         <section className="card card-pad pro-plan pro-plan-featured">
-          <span className="chip">CONSIGLIATO</span>
+          <span className="chip">{t("pro.recommended")}</span>
           <h2><Crown size={20} /> FITDAY Pro</h2>
-          <div className="pro-toggle" role="radiogroup" aria-label="Periodo di fatturazione">
+          <div className="pro-toggle" role="radiogroup" aria-label={t("pro.billingPeriod")}>
             {(Object.keys(PRO_PRICES) as BillingInterval[]).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={interval === k} className={interval === k ? "on" : ""} onClick={() => setInterval(k)}>
-                {PRO_PRICES[k].label}
+                {t(PRO_PRICES[k].labelKey)}
               </button>
             ))}
           </div>
-          <div className="pro-price">{price.amount}<small>{price.period}</small></div>
-          {"note" in price && <div className="pro-note">{price.note}</div>}
-          <ul>{PRO_FEATURES.map((f) => <li key={f}><Check size={14} /> {f}</li>)}</ul>
+          <div className="pro-price">{price.amount}<small>{t(price.periodKey)}</small></div>
+          {"noteKey" in price && <div className="pro-note">{t(price.noteKey)}</div>}
+          <ul>{PRO_FEATURES.map((f) => <li key={f}><Check size={14} /> {t(f)}</li>)}</ul>
 
           {signedOut ? (
-            <Link className="btn btn-primary pro-cta" href="/login">ACCEDI PER ABBONARTI</Link>
+            <Link className="btn btn-primary pro-cta" href={loginHref("/pro")}>{t("pro.signIn")}</Link>
           ) : isPro ? (
             <button type="button" className="btn btn-primary pro-cta" disabled={busy || !status?.hasCustomer} onClick={() => go("portal")}>
-              GESTISCI ABBONAMENTO
+              {t("pro.manage")}
             </button>
           ) : (
             <button type="button" className="btn btn-primary pro-cta" disabled={busy || !status || !status.billingEnabled} onClick={() => go("checkout")}>
-              {busy ? "…" : status && !status.billingEnabled ? "IN ARRIVO" : "PASSA A PRO"}
+              {busy ? "…" : status && !status.billingEnabled ? t("pro.soon") : t("pro.upgrade")}
             </button>
           )}
           {error && <div className="small pro-error" role="alert">{error}</div>}
-          <div className="small pro-fine">Pagamento sicuro con Stripe · disdici quando vuoi dal portale clienti.</div>
+          <div className="small pro-fine">{t("pro.secure")}</div>
         </section>
       </div>
     </div>
@@ -133,8 +137,9 @@ function ProContent() {
 }
 
 export default function ProPage() {
+  const { t } = useI18n();
   return (
-    <AppShell title="FITDAY Pro" eyebrow="Più look, più stile, zero limiti">
+    <AppShell title="FITDAY Pro" eyebrow={t("pro.eyebrow")}>
       <Suspense fallback={<div className="loading">…</div>}>
         <ProContent />
       </Suspense>
