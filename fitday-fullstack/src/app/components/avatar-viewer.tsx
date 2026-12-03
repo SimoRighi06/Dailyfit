@@ -23,7 +23,7 @@ import {
   type ReactNode,
 } from "react";
 import * as THREE from "three";
-/* import "./avatar-viewer.css"; */
+import { applyDress, isDressable, prepareDress, type DressColors } from "@/lib/avatar-dress";
 
 /* ------------------------------------------------------------------ */
 /*  Asset reali                                                        */
@@ -134,6 +134,7 @@ function RealisticFigure({
   tintStrength,
   bodyWidth,
   bodyHeight,
+  dress,
   onReady,
 }: {
   url: string;
@@ -147,10 +148,15 @@ function RealisticFigure({
   tintStrength: number;
   bodyWidth: number;
   bodyHeight: number;
+  dress?: DressColors;
   onReady: () => void;
 }) {
   const root = useRef<THREE.Group>(null);
   const { scene, animations } = useGLTF(url, true, true);
+  const dressHandle = useMemo(() => prepareDress(scene), [scene]);
+  useEffect(() => {
+    applyDress(dressHandle, dress ?? {});
+  }, [dressHandle, dress]);
   const { actions, names } = useAnimations(animations, root);
   const norm = useMemo(() => measure(scene), [scene]);
   const mats = useMemo(() => collectMats(scene), [scene]);
@@ -193,9 +199,10 @@ function RealisticFigure({
   useEffect(() => {
     const tintColor = new THREE.Color(tint);
     mats.forEach((r) => {
+      const dressed = isDressable(r.mat, dressHandle);
       if (textures) {
         r.mat.map = r.map;
-        r.mat.color.copy(r.color).lerp(tintColor, tintStrength);
+        r.mat.color.copy(r.color).lerp(tintColor, dressed ? 0 : tintStrength);
         r.mat.roughness = r.roughness;
         r.mat.metalness = r.metalness;
       } else {
@@ -207,7 +214,7 @@ function RealisticFigure({
       r.mat.wireframe = wire;
       r.mat.needsUpdate = true;
     });
-  }, [mats, textures, wire, tint, tintStrength]);
+  }, [mats, textures, wire, tint, tintStrength, dressHandle]);
 
   useEffect(
     () => () => {
@@ -668,7 +675,10 @@ export function AvatarViewer({
   height = 350,
   controls = false,
   modelUrl,
+  dress,
 }: {
+  /** Colori dei capi indossati sul modello GLB (maglia, pantaloni, scarpe). null = lascia il capo originale. */
+  dress?: DressColors;
   topColor?: string;
   bottomColor?: string;
   shoeColor?: string;
@@ -892,6 +902,7 @@ export function AvatarViewer({
                     tintStrength={tintStrength}
                     bodyWidth={bodyWidth}
                     bodyHeight={bodyHeight}
+                    dress={dress}
                     onReady={onReady}
                   />
                 )}

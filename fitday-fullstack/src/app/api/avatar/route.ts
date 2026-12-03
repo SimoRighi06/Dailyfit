@@ -22,7 +22,7 @@ export async function GET() {
   const userId = auth?.claims?.sub;
   if (!userId) return jsonError("Non autorizzato.", 401);
   const { data, error } = await supabase.from("avatar_profiles").select("*").eq("user_id", userId).maybeSingle();
-  if (error) return jsonError(error.message, 500); 
+  if (error) { console.error("[avatar]", error.message); return jsonError("Si è verificato un errore. Riprova tra poco.", 500); } 
   return NextResponse.json({ avatar: data });
 }
 
@@ -40,6 +40,6 @@ export async function PATCH(request: Request) {
     .upsert({ user_id: userId, ...parsed.data }, { onConflict: "user_id" })
     .select("*")
     .single();
-  if (error) return jsonError(error.message, 500);
+  if (error) { console.error("[avatar]", error.message); return jsonError("Si è verificato un errore. Riprova tra poco.", 500); }
   return NextResponse.json({ avatar: data });
 }

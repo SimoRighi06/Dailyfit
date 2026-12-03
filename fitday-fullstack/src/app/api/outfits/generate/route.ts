@@ -1,143 +1,61 @@
 import { NextResponse } from "next/server";
-import { createClient } from "@/lib/supabase/server";
+import { generateAiOutfit } from "@/lib/ai-outfit";
+import { buildRuleOutfit } from "@/lib/outfit-engine";
+import { PLAN_LIMITS } from "@/lib/plans";
+import { requireUser, serverError } from "@/lib/server/api";
+import { getUserPlan } from "@/lib/server/billing";
+import { DAILY_GENERATION_LIMIT, OUTFIT_SELECT, generationsToday, isIsoDate, mapOutfits } from "@/lib/server/outfits";
+import type { Garment } from "@/types/wardrobe";
+
+export const runtime = "nodejs";
 
 export async function POST(request: Request) {
   try {
-    const supabase = await createClient();
-    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    const auth = await requireUser();
+    if (auth.response) return auth.response;
+    const { supabase, user } = auth;
 
-    if (authError || !user) {
-      return NextResponse.json({ error: "Non autorizzato" }, { status: 401 });
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const date = isIsoDate(body.date) ? body.date : new Date().toISOString().slice(0, 10);
+    const language = body.language === "en" || body.language === "de" ? body.language : "it";
+    const occasion = typeof body.occasion === "string" ? body.occasion.slice(0, 60) : undefined;
+
+    const { plan } = await getUserPlan(supabase, user.id);
+    const limits = PLAN_LIMITS[plan];
+    const dailyLimit = Math.min(limits.dailyGenerations, DAILY_GENERATION_LIMIT);
+    if ((await generationsToday(supabase, user.id)) >= dailyLimit) {
+      const upsell = plan === "free" ? " Passa a FITDAY Pro per generarne fino a 50 al giorno." : " Riprova domani.";
+      return NextResponse.json({ error: `Hai usato i ${dailyLimit} look di oggi.${upsell}`, upgrade: plan === "free" }, { status: 429 });
     }
 
-    const body = await request.json();
-    const date = body.date ?? new Date().toISOString().split("T")[0];
+    const { data: garments, error: gErr } = await supabase.from("garments").select("*").eq("user_id", user.id).eq("laundry_status", "clean");
+    if (gErr) return serverError("generate garments", gErr);
+    const clean = (garments ?? []) as Garment[];
+    if (clean.length === 0) return NextResponse.json({ outfit: null, missing: ["tutti i capi sono sporchi"], error: "Nessun capo pulito disponibile. Lava qualcosa!" }, { status: 400 });
 
-    console.log(`🔎 [POST /api/outfits/generate] utente: ${user.id}, data: ${date}`);
-
-    // Prendi tutti i capi puliti
-    const { data: cleanGarments, error: garmentsError } = await supabase
-      .from("garments")
-      .select("*")
-      .eq("user_id", user.id)
-      .eq("laundry_status", "clean");
-
-    if (garmentsError) {
-      console.error("❌ [POST /api/outfits/generate] errore capi:", garmentsError.message);
-      return NextResponse.json({ error: garmentsError.message }, { status: 500 });
+    // AI first (if configured), otherwise the colour-aware rules with a fresh seed so "rigenera" changes the look.
+    const ai = limits.aiOutfits ? await generateAiOutfit(clean, occasion, language) : null;
+    const result = ai ?? buildRuleOutfit(clean, Math.floor(Math.random() * 1e9));
+    if (result.missing.length) {
+      return NextResponse.json({ outfit: null, missing: result.missing, error: `Mancano: ${result.missing.join(", ")}. Aggiungi capi puliti di quelle categorie.` }, { status: 400 });
     }
 
-    if (!cleanGarments || cleanGarments.length === 0) {
-      return NextResponse.json({ 
-        error: "Nessun capo pulito disponibile. Lava qualcosa!", 
-        missing: ["tutti i capi sono sporchi"] 
-      }, { status: 400 });
-    }
+    const { data: outfit, error: oErr } = await supabase.from("outfits")
+      .upsert({ user_id: user.id, outfit_date: date, title: result.title, rationale: result.rationale, occasion: occasion ?? "street", weather_summary: null }, { onConflict: "user_id,outfit_date" })
+      .select("id").single();
+    if (oErr || !outfit) return serverError("generate outfit", oErr);
 
-    // Seleziona casualmente un top, un bottom e scarpe
-    const tops = cleanGarments.filter((g) => ["tshirt", "hoodie", "crewneck"].includes(g.category));
-    const bottoms = cleanGarments.filter((g) => ["jeans", "trousers"].includes(g.category));
-    const shoesList = cleanGarments.filter((g) => g.category === "shoes");
+    const { error: delErr } = await supabase.from("outfit_items").delete().eq("outfit_id", outfit.id);
+    if (delErr) return serverError("generate items delete", delErr);
+    const { error: insErr } = await supabase.from("outfit_items").insert(result.items.map((g) => ({ outfit_id: outfit.id, garment_id: g.id })));
+    if (insErr) return serverError("generate items insert", insErr);
 
-    const missing: string[] = [];
-    if (tops.length === 0) missing.push("magliette/felpe");
-    if (bottoms.length === 0) missing.push("pantaloni/jeans");
-    if (shoesList.length === 0) missing.push("scarpe");
+    const { error: usageErr } = await supabase.from("usage_events").insert({ user_id: user.id, kind: "outfit_generate", meta: { source: result.source } });
+    if (usageErr) console.error("[generate usage]", usageErr.message);
 
-    const top = tops[Math.floor(Math.random() * tops.length)];
-    const bottom = bottoms[Math.floor(Math.random() * bottoms.length)];
-    const shoes = shoesList[Math.floor(Math.random() * shoesList.length)];
-
-    const selectedItems = [top, bottom, shoes].filter(Boolean);
-
-    if (selectedItems.length < 3) {
-      console.log(`⚠️ [POST /api/outfits/generate] mancano categorie: ${missing.join(", ")}`);
-      return NextResponse.json({ 
-        outfit: null, 
-        missing,
-        error: `Mancano: ${missing.join(", ")}. Aggiungi capi puliti di quelle categorie.`
-      }, { status: 400 });
-    }
-
-    // Crea l'outfit nel database
-    const title = `${top.color} + ${bottom.color}`;
-    const rationale = `Look generato: ${top.name} con ${bottom.name} e ${shoes.name}.`;
-
-    const { data: newOutfit, error: insertError } = await supabase
-      .from("outfits")
-      .insert({
-        user_id: user.id,
-        outfit_date: date,
-        title,
-        rationale,
-        occasion: "street",
-        weather_summary: null,
-      })
-      .select()
-      .single();
-
-    if (insertError) {
-      // Se esiste già un outfit per oggi, aggiornalo invece di crearne uno nuovo
-      if (insertError.code === "23505") {
-        console.log(`🔄 [POST /api/outfits/generate] outfit già esistente per ${date}, aggiorno...`);
-        
-        const { data: existingOutfit } = await supabase
-          .from("outfits")
-          .select("id")
-          .eq("user_id", user.id)
-          .eq("outfit_date", date)
-          .single();
-
-        if (existingOutfit) {
-          // Cancella i vecchi item
-          await supabase.from("outfit_items").delete().eq("outfit_id", existingOutfit.id);
-
-          // Aggiorna l'outfit
-          const { data: updatedOutfit, error: updateError } = await supabase
-            .from("outfits")
-            .update({ title, rationale })
-            .eq("id", existingOutfit.id)
-            .select()
-            .single();
-
-          if (updateError) {
-            console.error("❌ [POST /api/outfits/generate] errore update:", updateError.message);
-            return NextResponse.json({ error: updateError.message }, { status: 500 });
-          }
-
-          // Inserisci i nuovi item
-          const itemRows = selectedItems.map((g) => ({ outfit_id: existingOutfit.id, garment_id: g!.id }));
-          await supabase.from("outfit_items").insert(itemRows);
-
-          console.log(`✅ [POST /api/outfits/generate] outfit aggiornato: ${title}`);
-          return NextResponse.json({ 
-            outfit: { ...updatedOutfit, items: selectedItems }, 
-            missing: [] 
-          });
-        }
-      }
-
-      console.error("❌ [POST /api/outfits/generate] errore insert:", insertError.message);
-      return NextResponse.json({ error: insertError.message }, { status: 500 });
-    }
-
-    // Inserisci i collegamenti outfit ↔ capi
-    const itemRows = selectedItems.map((g) => ({ outfit_id: newOutfit.id, garment_id: g!.id }));
-    const { error: itemsError } = await supabase.from("outfit_items").insert(itemRows);
-
-    if (itemsError) {
-      console.error("❌ [POST /api/outfits/generate] errore outfit_items:", itemsError.message);
-      return NextResponse.json({ error: itemsError.message }, { status: 500 });
-    }
-
-    console.log(`✅ [POST /api/outfits/generate] outfit creato: ${newOutfit.id}, ${selectedItems.length} capi`);
-    return NextResponse.json({ 
-      outfit: { ...newOutfit, items: selectedItems }, 
-      missing: [] 
-    });
-  } catch (e: unknown) {
-    const message = e instanceof Error ? e.message : "Errore interno";
-    console.error("💥 [POST /api/outfits/generate] errore fatale:", message);
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+    const { data: saved, error: sErr } = await supabase.from("outfits").select(OUTFIT_SELECT).eq("id", outfit.id).single();
+    if (sErr || !saved) return serverError("generate reload", sErr);
+    const [mapped] = await mapOutfits(supabase, [saved]);
+    return NextResponse.json({ outfit: mapped, source: result.source, missing: [] });
+  } catch (e) { return serverError("generate", e); }
 }

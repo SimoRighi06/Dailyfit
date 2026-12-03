@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { CalendarDays, LayoutGrid, Shirt, UserRound, LogIn, LogOut } from "lucide-react";
+import { CalendarDays, Crown, LayoutGrid, Shirt, UserRound, LogIn, LogOut } from "lucide-react";
 import type { AuthChangeEvent, AuthError, Session, SupabaseClient, User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n, LanguageSwitcher } from "@/lib/i18n";
@@ -35,12 +35,10 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
       if (res.error) console.warn("⚠️ [shell] getUser:", res.error.message);
       setUser(res.data.user ?? null);
       setAuthReady(true);
-      console.log("🔐 [shell] sessione:", res.data.user?.email ?? "nessuna");
     });
     const { data: sub } = supabase.auth.onAuthStateChange((event: AuthChangeEvent, session: Session | null) => {
       if (!alive) return;
       setUser(session?.user ?? null);
-      console.log("🔐 [shell] auth change:", event, session?.user?.email ?? "nessuna");
     });
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, []);
@@ -51,7 +49,6 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
       const supabase = createClient() as SupabaseClient;
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
-      console.log("🔐 [shell] logout ok");
       router.push("/login");
       router.refresh();
     } catch (e) { console.error("💥 [shell] logout:", e); }
@@ -64,8 +61,8 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   const authButton = !authReady
     ? <span className="btn btn-quiet" style={{ opacity: .5 }}>…</span>
     : user
-      ? <button className="btn btn-quiet" onClick={logout} disabled={busy}><LogOut size={13} /> {busy ? "…" : "ESCI"}</button>
-      : <Link className="btn btn-primary" href="/login"><LogIn size={13} /> SIGN IN</Link>;
+      ? <button className="btn btn-quiet" onClick={logout} disabled={busy}><LogOut size={13} /> {busy ? "…" : t("nav.signOut")}</button>
+      : <Link className="btn btn-primary" href="/login"><LogIn size={13} /> {t("nav.signIn")}</Link>;
 
   const NAV = [
     { href: "/", label: t("nav.today"), icon: LayoutGrid },
@@ -85,6 +82,9 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
               <Icon size={15} /> {label}
             </Link>
           ))}
+          <Link href="/pro" className={`nav-link nav-link-pro ${pathname === "/pro" ? "active" : ""}`}>
+            <Crown size={15} /> FITDAY Pro
+          </Link>
         </nav>
 
         {user && (
@@ -121,7 +121,10 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
             <div className="head-actions">
               <LanguageSwitcher />
               {action}
-              {authButton}  
+              {pathname !== "/pro" && (
+                <Link className="btn btn-quiet" href="/pro" aria-label="FITDAY Pro"><Crown size={13} /> PRO</Link>
+              )}
+              {authButton}
             </div>
              <div>
               {eyebrow && <div className="eyebrow">{eyebrow}</div>}

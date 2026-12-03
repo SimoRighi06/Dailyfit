@@ -1,14 +1,10 @@
 import type { Garment, LaundryStatus, Outfit } from "@/types/wardrobe";
 
 export const GARMENT_BUCKET = "garments";
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 
-export function garmentImageUrl(g?: Pick<Garment, "image_path" | "image_url" | "updated_at"> | null): string | null {
-  if (!g) return null;
-  if (g.image_url) return g.image_url;
-  if (!g.image_path || !SUPABASE_URL) return null;
-  const bust = g.updated_at ? `?v=${encodeURIComponent(g.updated_at)}` : "";
-  return `${SUPABASE_URL}/storage/v1/object/public/${GARMENT_BUCKET}/${g.image_path}${bust}`;
+/** The bucket is private: photos are only reachable through the signed URL the API attaches as image_url. */
+export function garmentImageUrl(g?: Pick<Garment, "image_url"> | null): string | null {
+  return g?.image_url ?? null;
 }
 
 export function colorHex(color?: string | null): string {

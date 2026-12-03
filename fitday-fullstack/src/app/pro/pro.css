@@ -1,0 +1,151 @@
+.pro-page {
+  display: grid;
+  gap: 18px;
+}
+
+.pro-usage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px;
+}
+
+.pro-usage > div {
+  display: grid;
+  gap: 4px;
+}
+
+.pro-usage-label {
+  font-family: var(--ff-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  opacity: .6;
+}
+
+.pro-usage-plan {
+  font-family: var(--ff-display);
+  font-size: 22px;
+}
+
+.pro-plans {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.pro-plan {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+.pro-plan h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--ff-display);
+  text-transform: uppercase;
+}
+
+.pro-plan-featured {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: 6px 6px 0 var(--volt);
+}
+
+.pro-plan-featured .chip {
+  left: auto;
+  right: 12px;
+  top: 12px;
+  background: var(--volt);
+  color: var(--ink);
+}
+
+.pro-price {
+  font-family: var(--ff-display);
+  font-size: 44px;
+  line-height: 1;
+}
+
+.pro-price small {
+  font-size: 16px;
+  margin-left: 4px;
+  opacity: .7;
+}
+
+.pro-note {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  color: var(--volt);
+  letter-spacing: .06em;
+}
+
+.pro-plan ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.pro-plan li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  line-height: 1.35;
+}
+
+.pro-plan li svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+.pro-plan-featured li svg {
+  color: var(--volt);
+}
+
+.pro-toggle {
+  display: inline-flex;
+  border: 2px solid var(--volt);
+  width: fit-content;
+}
+
+.pro-toggle button {
+  border: 0;
+  background: transparent;
+  color: var(--paper);
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  padding: 8px 14px;
+  cursor: pointer;
+}
+
+.pro-toggle button.on {
+  background: var(--volt);
+  color: var(--ink);
+}
+
+.pro-cta {
+  justify-content: center;
+  width: 100%;
+}
+
+.pro-fine {
+  opacity: .6;
+}
+
+.pro-error {
+  color: var(--volt);
+}
+
+@media (max-width: 760px) {
+  .pro-plans {
+    grid-template-columns: 1fr;
+  }
+}

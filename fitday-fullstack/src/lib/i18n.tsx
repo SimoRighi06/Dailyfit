@@ -25,6 +25,8 @@ const messages = {
   "nav.outfits": ["Outfit", "Outfits", "Outfits"],
   "nav.avatar": ["Il mio avatar", "Mein Avatar", "My avatar"],
   "nav.workspace": ["Menu", "Menü", "Workspace"],
+  "nav.signIn": ["ACCEDI", "ANMELDEN", "SIGN IN"],
+  "nav.signOut": ["ESCI", "ABMELDEN", "SIGN OUT"],
   "nav.tagline1": ["Il tuo guardaroba,", "Dein Kleiderschrank,", "Your wardrobe,"],
   "nav.tagline2": ["reinventato.", "neu gedacht.", "reimagined."],
   "nav.tagline3": ["Più stile, ogni giorno.", "Jeden Tag ein bisschen mehr Stil.", "A little more style, every day."],

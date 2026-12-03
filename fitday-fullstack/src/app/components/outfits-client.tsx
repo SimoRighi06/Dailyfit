@@ -30,7 +30,6 @@ export function OutfitsClient() {
     setLoading(true);
     const res = await fetch(`/api/outfits/today?date=${today()}`, { cache: "no-store" });
     const p = await safeJson(res);
-    console.log("📥 [outfits] today →", res.status, p?.outfit?.title ?? p?.error);
     if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.loadError"));
     else setOutfit(p?.outfit ?? null);
     setLoading(false);
@@ -40,7 +39,6 @@ export function OutfitsClient() {
     setHistLoading(true);
     const res = await fetch("/api/outfits", { cache: "no-store" });
     const p = await safeJson(res);
-    console.log("📥 [outfits] storico →", res.status, p?.outfits?.length ?? p?.error);
     if (res.ok) setHist(p?.outfits ?? []);
     setHistLoading(false);
   }, []);
@@ -52,7 +50,6 @@ export function OutfitsClient() {
     setGenerating(true); setMessage("");
     const res = await fetch("/api/outfits/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), language }) });
     const p = await safeJson(res);
-    console.log("📥 [outfits] generate →", res.status, p?.outfit?.title ?? p?.error);
     if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError"));
     else { setOutfit(p?.outfit ?? null); setMessage(p?.missing?.length ? t("outfits.missing", { items: localizeMissingItems(p.missing, t) }) : t("outfits.ready")); void loadHist(); }
     setGenerating(false);
@@ -88,7 +85,6 @@ export function OutfitsClient() {
     const ids = (o.items ?? []).map(g => g.id);
     const res = await fetch("/api/outfits", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), garment_ids: ids, title: o.title, rationale: o.rationale }) });
     const p = await safeJson(res);
-    console.log("📥 [outfits] riuso →", res.status, p?.outfit?.title ?? p?.error);
     setBusy(false);
     if (!res.ok || !p?.outfit) { notify(p?.error ?? `Errore riuso (${res.status})`); return; }
     const dirty = (p.outfit.items ?? []).filter((g: Garment) => g.laundry_status !== "clean").length;

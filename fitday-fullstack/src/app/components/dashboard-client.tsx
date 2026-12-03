@@ -15,13 +15,6 @@ function localDate() {
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, "0")}-${String(n.getDate()).padStart(2, "0")}`;
 }
 
-function getGreetingKey(hour: number): "morning" | "afternoon" | "evening" | "night" {
-  if (hour >= 5 && hour < 12) return "morning";
-  if (hour >= 12 && hour < 18) return "afternoon";
-  if (hour >= 18 && hour < 22) return "evening";
-  return "night";
-}
-
 export function DashboardClient() {
   const { t, language } = useI18n();
   const [garments, setGarments] = useState<Garment[]>([]);
@@ -29,17 +22,6 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState("");
-
-  const hour = new Date().getHours();
-  const greetingKey = getGreetingKey(hour);
-  const greeting = useMemo(() => {
-    const greetings: Record<string, Record<string, string>> = {
-      it: { morning: "Buongiorno", afternoon: "Buon pomeriggio", evening: "Buonasera", night: "Buonanotte" },
-      en: { morning: "Good morning", afternoon: "Good afternoon", evening: "Good evening", night: "Good night" },
-      de: { morning: "Guten Morgen", afternoon: "Guten Tag", evening: "Guten Abend", night: "Gute Nacht" },
-    };
-    return greetings[language]?.[greetingKey] ?? "Good morning";
-  }, [greetingKey, language]);
 
   const weekday = useMemo(() => {
     const locale = language === "it" ? "it-IT" : language === "de" ? "de-DE" : "en-GB";
@@ -54,7 +36,6 @@ export function DashboardClient() {
       ]);
       const garmentsPayload = await safeJson(garmentsResponse);
       const outfitPayload = await safeJson(outfitResponse);
-      console.log("📥 [dashboard] garments:", garmentsResponse.status, garmentsPayload?.garments?.length, "| outfit:", outfitResponse.status, outfitPayload?.outfit?.title ?? outfitPayload?.error);
       if (garmentsResponse.ok) setGarments(garmentsPayload?.garments ?? []);
       else if (garmentsResponse.status !== 503) setMessage(t("dashboard.loginMessage"));
       if (outfitResponse.ok) setOutfit(outfitPayload?.outfit ?? null);
@@ -97,10 +78,9 @@ export function DashboardClient() {
       const response = await fetch("/api/outfits/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ date: localDate() }),
+        body: JSON.stringify({ date: localDate(), language }),
       });
       const payload = await safeJson(response);
-      console.log("📥 [dashboard] generate →", response.status, payload?.outfit?.title ?? payload?.error);
       if (!payload) throw new Error(t("dashboard.generateError"));
       if (!response.ok) throw new Error(payload?.error ?? t("dashboard.generateError"));
       setOutfit(payload.outfit ?? null);
@@ -127,7 +107,7 @@ export function DashboardClient() {
   return (
     <AppShell
       variant="home"
-      title={`${greeting}.`}
+      title="vestiti, mostra chi sei"
       eyebrow={`${weekday.charAt(0).toUpperCase() + weekday.slice(1)} · ${t("dashboard.eyebrow")}`}
       action={<Link className="btn btn-primary" href="/wardrobe"><Plus size={14} /> {t("dashboard.addGarment")}</Link>}
     >

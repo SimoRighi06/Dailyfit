@@ -30,7 +30,6 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
     setName(garment.name); setCategory(garment.category); setBrand(garment.brand ?? "");
     setColor(garment.color); setHex(garment.color_hex ?? colorHex(garment.color)); setFit(garment.fit); setNotes(garment.notes ?? "");
     setPreview(garmentImageUrl(garment));
-    console.log("🗂️ [drawer] aperto:", garment.id, garment.name);
     closeRef.current?.focus();
   }, [garment?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -56,7 +55,6 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
   async function setStatus(status: LaundryStatus) {
     if (!garment || busy) return;
     setBusy(true); setError("");
-    console.log("🧺 [drawer] stato →", status, garment.id);
     const res = await fetch(`/api/garments/${garment.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ laundry_status: status }) });
     const payload = await safeJson(res);
     setBusy(false);
@@ -80,7 +78,6 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
         res = await fetch(`/api/garments/${garment.id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, category, brand, color, color_hex: hex, fit, notes }) });
       }
       const payload = await safeJson(res);
-      console.log("📥 [drawer] PATCH →", res.status, payload?.garment?.id ?? payload?.error);
       if (!res.ok || !payload?.garment) throw new Error(payload?.error ?? `Errore salvataggio (${res.status})`);
       onSaved(payload.garment); setEditing(false); setNewPhoto(null); setRemovePhoto(false); setPreview(garmentImageUrl(payload.garment));
     } catch (err: unknown) { setError(err instanceof Error ? err.message : "Errore inatteso"); console.error("💥 [drawer] save:", err); }
@@ -94,7 +91,6 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
     const payload = await safeJson(res);
     setBusy(false);
     if (!res.ok) { setError(payload?.error ?? `Errore eliminazione (${res.status})`); return; }
-    console.log("🗑️ [drawer] eliminato:", garment.id);
     onDeleted(garment); onClose();
   }
 

@@ -2707,3 +2707,9 @@ svg {
     transform: none;
   }
 }
+/* Barra in basso su mobile: 4 voci. Pro resta raggiungibile dal bottone PRO nell header. */
+@media (max-width: 960px) {
+  .nav-link-pro {
+    display: none !important;
+  }
+}

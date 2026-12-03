@@ -1,44 +1,58 @@
 import type { Garment } from "@/types/wardrobe";
 
+export const TOP_CATEGORIES = ["tshirt", "hoodie", "crewneck"];
+export const BOTTOM_CATEGORIES = ["jeans", "trousers"];
+
+const NEUTRALS = ["black", "white", "grey", "gray", "navy", "beige", "cream", "denim", "nero", "bianco", "grigio", "blu"];
+
 function pick<T>(items: T[], seed: number): T | undefined {
   if (!items.length) return undefined;
-  return items[Math.abs(seed) % items.length];
+  return items[Math.abs(Math.floor(seed)) % items.length];
 }
 
-function scorePair(a: Garment, b: Garment) {
-  const neutrals = ["black", "white", "grey", "gray", "navy", "beige", "cream", "denim", "blu"];
+/** Higher = the two colours go together better. */
+function colorScore(a: Garment, b: Garment) {
   const ca = a.color.toLowerCase();
   const cb = b.color.toLowerCase();
-  if (ca === cb) return 3;
-  if (neutrals.some((n) => ca.includes(n) || cb.includes(n))) return 2;
+  if (ca === cb) return 1; // tono su tono: ok ma non il preferito
+  const neutralA = NEUTRALS.some((n) => ca.includes(n));
+  const neutralB = NEUTRALS.some((n) => cb.includes(n));
+  if (neutralA && neutralB) return 2;
+  if (neutralA || neutralB) return 3; // un colore + un neutro: la combinazione più sicura
   return 0;
 }
 
-export function buildDailyOutfit(garments: Garment[], daySeed = new Date().getDate()) {
-  const available = garments.filter((item) => item.laundry_status === "clean");
-  const tops = available.filter((item) => ["tshirt", "hoodie", "crewneck"].includes(item.category));
-  const bottoms = available.filter((item) => ["jeans", "trousers"].includes(item.category));
-  const socks = available.filter((item) => item.category === "socks");
-  const shoes = available.filter((item) => item.category === "shoes");
+/**
+ * Rule-based outfit: one top, one bottom, shoes and (if available) socks, using clean garments only.
+ * `seed` makes the choice repeatable for a day; pass a random seed to get a new combination.
+ */
+export function buildRuleOutfit(garments: Garment[], seed: number) {
+  const available = garments.filter((g) => g.laundry_status === "clean");
+  const tops = available.filter((g) => TOP_CATEGORIES.includes(g.category));
+  const bottoms = available.filter((g) => BOTTOM_CATEGORIES.includes(g.category));
+  const socks = available.filter((g) => g.category === "socks");
+  const shoes = available.filter((g) => g.category === "shoes");
 
-  const top = pick(tops, daySeed * 7 + available.length);
-  const bottomCandidates = bottoms.slice().sort((a, b) => scorePair(top ?? a, b) - scorePair(top ?? b, a));
-  const bottom = pick(bottomCandidates, daySeed * 11 + available.length);
-  const sock = pick(socks, daySeed * 13 + available.length);
-  const shoe = pick(shoes, daySeed * 17 + available.length);
-  const items = [top, bottom, sock, shoe].filter((item): item is Garment => Boolean(item));
+  const top = pick(tops, seed * 7);
+  // Keep only the best-matching bottoms for the chosen top, then vary among them.
+  let bottom: Garment | undefined;
+  if (top && bottoms.length) {
+    const best = Math.max(...bottoms.map((b) => colorScore(top, b)));
+    bottom = pick(bottoms.filter((b) => colorScore(top, b) === best), seed * 11);
+  } else bottom = pick(bottoms, seed * 11);
+  const sock = pick(socks, seed * 13);
+  const shoe = pick(shoes, seed * 17);
 
-  const missing = [
-    !top && "maglietta o felpa",
-    !bottom && "pantaloni",
-    !sock && "calzini",
-    !shoe && "scarpe",
-  ].filter(Boolean);
+  const missing = [!top && "magliette/felpe", !bottom && "pantaloni/jeans", !shoe && "scarpe"].filter((m): m is string => Boolean(m));
+  const items = [top, bottom, sock, shoe].filter((g): g is Garment => Boolean(g));
+  const title = top && bottom ? `${top.color} + ${bottom.color}` : "Il tuo look di oggi";
+  const rationale = top && bottom && shoe
+    ? `${top.name} con ${bottom.name} e ${shoe.name}: abbinamento scelto tra i capi puliti, privilegiando un colore con un neutro.`
+    : "Combinazione costruita usando soltanto i capi segnati come puliti.";
+  return { items, missing, title, rationale, source: "rules" as const };
+}
 
-  return {
-    items,
-    missing: missing as string[],
-    title: "Il tuo look di oggi",
-    rationale: "Combinazione costruita usando soltanto i capi segnati come puliti. Il motore verrà arricchito con preferenze personali, meteo e storico degli outfit.",
-  };
+/** Stable per-day seed (YYYY-MM-DD → number). */
+export function daySeed(date: string) {
+  return Number(date.replace(/\D/g, "")) || Date.now();
 }

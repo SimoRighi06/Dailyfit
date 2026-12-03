@@ -1,0 +1,51 @@
+import Stripe from "stripe";
+import { createClient as createSupabaseClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { BillingInterval, PlanId } from "@/lib/plans";
+
+let stripeClient: Stripe | null = null;
+
+/** null quando Stripe non è configurato: le route rispondono 503 invece di esplodere. */
+export function getStripe(): Stripe | null {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!key) return null;
+  stripeClient ??= new Stripe(key);
+  return stripeClient;
+}
+
+export function priceIdFor(interval: BillingInterval): string | undefined {
+  return interval === "yearly" ? process.env.STRIPE_PRICE_PRO_YEARLY : process.env.STRIPE_PRICE_PRO_MONTHLY;
+}
+
+/** Client con service role: SOLO lato server, solo per il webhook (scrive public.subscriptions). */
+export function getAdminSupabase(): SupabaseClient | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) return null;
+  return createSupabaseClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+}
+
+export type SubscriptionRow = {
+  plan: PlanId;
+  status: string;
+  stripe_customer_id: string | null;
+  current_period_end: string | null;
+  cancel_at_period_end: boolean;
+};
+
+/** Piano effettivo dell'utente (legge la propria riga grazie alla RLS). */
+export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null }> {
+  const { data } = await supabase
+    .from("subscriptions")
+    .select("plan, status, stripe_customer_id, current_period_end, cancel_at_period_end")
+    .eq("user_id", userId)
+    .maybeSingle();
+  const sub = (data ?? null) as SubscriptionRow | null;
+  const active = sub?.plan === "pro"
+    && ["active", "trialing", "past_due"].includes(sub.status) // past_due: periodo di tolleranza mentre Stripe ritenta il pagamento
+    && (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
+  return { plan: active ? "pro" : "free", subscription: sub };
+}
+
+export function appUrl(request: Request) {
+  return process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || new URL(request.url).origin;
+}
