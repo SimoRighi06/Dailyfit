@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, requireUser, serverError, withSignedUrls } from "@/lib/server/api";
+import { apiError, requireUser, serverError, UUID_RE, withSignedUrls } from "@/lib/server/api";
 import { OUTFIT_SELECT, isIsoDate, mapOutfits } from "@/lib/server/outfits";
 import type { Garment } from "@/types/wardrobe";
 
@@ -19,10 +19,11 @@ export async function POST(request: Request) {
     const auth = await requireUser();
     if (auth.response) return auth.response;
     const { supabase, user } = auth;
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = (await request.json().catch(() => ({}))) as Record<string, unknown> | null;
+    if (!body || typeof body !== "object") return apiError("Data o capi non validi.");
     const date = String(body.date ?? "").slice(0, 10);
     const ids: string[] = Array.isArray(body.garment_ids) ? [...new Set(body.garment_ids.map(String))] : [];
-    if (!isIsoDate(date) || ids.length === 0 || ids.length > 10) return apiError("Data o capi non validi.");
+    if (!isIsoDate(date) || ids.length === 0 || ids.length > 10 || !ids.every((id) => UUID_RE.test(id))) return apiError("Data o capi non validi.");
 
     const { data: garments, error: gErr } = await supabase.from("garments").select("*").eq("user_id", user.id).in("id", ids);
     if (gErr) return serverError("POST outfits garments", gErr);

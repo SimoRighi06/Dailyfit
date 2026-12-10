@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, Check, Save, Shuffle } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
-import { AvatarViewer } from "@/app/components/avatar-viewer";
+import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import { localizeApiMessage, statusTranslationKey, useI18n, type TranslationKey } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";

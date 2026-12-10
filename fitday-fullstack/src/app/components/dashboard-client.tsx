@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUpRight, Plus, RefreshCw, Shirt, Sparkles, UserRound } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
-import { AvatarViewer } from "@/app/components/avatar-viewer";
+import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
 import { categoryTranslationKey, localizeApiMessage, localizeMissingItems, useI18n } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";
 import { useSessionUser } from "@/lib/use-session";
@@ -38,8 +38,13 @@ export function DashboardClient() {
     return new Date().toLocaleDateString(locale, { weekday: "long" });
   }, [language]);
 
+  // I messaggi usano sempre la lingua corrente, ma cambiare lingua non ricarica i dati.
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
+
   const load = useCallback(async () => {
     if (!userId) return;
+    const t = tRef.current;
     try {
       const [garmentsResponse, outfitResponse] = await Promise.all([
         fetch("/api/garments", { cache: "no-store" }),
@@ -56,7 +61,7 @@ export function DashboardClient() {
     } finally {
       setLoading(false);
     }
-  }, [t, userId]);
+  }, [userId]);
 
   // The helper updates React state only after its network requests settle.
   // eslint-disable-next-line react-hooks/set-state-in-effect

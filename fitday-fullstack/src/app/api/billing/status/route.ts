@@ -9,13 +9,12 @@ export async function GET() {
     const auth = await requireUser();
     if (auth.response) return auth.response;
     const { supabase, user } = auth;
-    const [{ plan, subscription }, used, garments, manualGrant] = await Promise.all([
+    // Una sola lettura della concessione Pro manuale: la restituisce già getUserPlan.
+    const [{ plan, subscription, grant }, used, garments] = await Promise.all([
       getUserPlan(supabase, user.id),
       generationsToday(supabase, user.id),
       supabase.from("garments").select("id", { count: "exact", head: true }).eq("user_id", user.id),
-      supabase.from("admin_plan_grants").select("expires_at").eq("user_id", user.id).maybeSingle(),
     ]);
-    if (manualGrant.error) return serverError("billing manual grant", manualGrant.error);
     const limits = PLAN_LIMITS[plan];
     return NextResponse.json({
       plan,
@@ -23,7 +22,7 @@ export async function GET() {
       renewsAt: subscription?.current_period_end ?? null,
       cancelAtPeriodEnd: subscription?.cancel_at_period_end ?? false,
       hasCustomer: Boolean(subscription?.stripe_customer_id),
-      manualGrant: manualGrant.data ? { expiresAt: manualGrant.data.expires_at } : null,
+      manualGrant: grant ? { expiresAt: grant.expires_at } : null,
       usage: {
         generationsToday: used,
         dailyGenerations: limits.dailyGenerations,

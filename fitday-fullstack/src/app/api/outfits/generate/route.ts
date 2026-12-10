@@ -15,23 +15,42 @@ export async function POST(request: Request) {
     if (auth.response) return auth.response;
     const { supabase, user } = auth;
 
-    const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+    const body = ((await request.json().catch(() => null)) ?? {}) as Record<string, unknown>;
     const date = isIsoDate(body.date) ? body.date : new Date().toISOString().slice(0, 10);
     const language = body.language === "en" || body.language === "de" ? body.language : "it";
     const occasion = typeof body.occasion === "string" ? body.occasion.slice(0, 60) : undefined;
 
-    const { plan } = await getUserPlan(supabase, user.id);
+    // Piano, contatore di oggi e capi puliti in parallelo: tre letture indipendenti.
+    const [{ plan }, usedToday, { data: garments, error: gErr }] = await Promise.all([
+      getUserPlan(supabase, user.id),
+      generationsToday(supabase, user.id),
+      supabase.from("garments").select("*").eq("user_id", user.id).eq("laundry_status", "clean"),
+    ]);
     const limits = PLAN_LIMITS[plan];
     const dailyLimit = Math.min(limits.dailyGenerations, DAILY_GENERATION_LIMIT);
-    if ((await generationsToday(supabase, user.id)) >= dailyLimit) {
+    const limitReached = () => {
       const upsell = plan === "free" ? " Passa a FITDAY Pro per generarne fino a 50 al giorno." : " Riprova domani.";
       return NextResponse.json({ error: `Hai usato i ${dailyLimit} look di oggi.${upsell}`, upgrade: plan === "free" }, { status: 429 });
-    }
+    };
+    if (usedToday >= dailyLimit) return limitReached();
 
-    const { data: garments, error: gErr } = await supabase.from("garments").select("*").eq("user_id", user.id).eq("laundry_status", "clean");
     if (gErr) return serverError("generate garments", gErr);
     const clean = (garments ?? []) as Garment[];
     if (clean.length === 0) return NextResponse.json({ outfit: null, missing: ["tutti i capi sono sporchi"], error: "Nessun capo pulito disponibile. Lava qualcosa!" }, { status: 400 });
+
+    // Le categorie mancanti non dipendono dal seme: si risponde subito, senza consumare una generazione.
+    const precheck = buildRuleOutfit(clean, 0);
+    if (precheck.missing.length) {
+      return NextResponse.json({ outfit: null, missing: precheck.missing, error: `Mancano: ${precheck.missing.join(", ")}. Aggiungi capi puliti di quelle categorie.` }, { status: 400 });
+    }
+
+    // Prenotazione atomica della generazione: si registra l'evento PRIMA del lavoro (AI compresa)
+    // e si controlla la sua posizione nella giornata. Così molte richieste parallele non superano il limite.
+    const { data: reserved, error: usageErr } = await supabase.from("usage_events")
+      .insert({ user_id: user.id, kind: "outfit_generate", meta: { source: limits.aiOutfits ? "ai" : "rules" } })
+      .select("id").single();
+    if (usageErr || !reserved) return serverError("generate usage", usageErr);
+    if ((await generationsToday(supabase, user.id, reserved.id)) > dailyLimit) return limitReached();
 
     // AI first (if configured), otherwise the colour-aware rules with a fresh seed so "rigenera" changes the look.
     const ai = limits.aiOutfits ? await generateAiOutfit(clean, occasion, language) : null;
@@ -49,9 +68,6 @@ export async function POST(request: Request) {
     if (delErr) return serverError("generate items delete", delErr);
     const { error: insErr } = await supabase.from("outfit_items").insert(result.items.map((g) => ({ outfit_id: outfit.id, garment_id: g.id })));
     if (insErr) return serverError("generate items insert", insErr);
-
-    const { error: usageErr } = await supabase.from("usage_events").insert({ user_id: user.id, kind: "outfit_generate", meta: { source: result.source } });
-    if (usageErr) console.error("[generate usage]", usageErr.message);
 
     const { data: saved, error: sErr } = await supabase.from("outfits").select(OUTFIT_SELECT).eq("id", outfit.id).single();
     if (sErr || !saved) return serverError("generate reload", sErr);

@@ -33,7 +33,7 @@ export type SubscriptionRow = {
 };
 
 /** Piano effettivo dell'utente (legge la propria riga grazie alla RLS). */
-export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null }> {
+export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null; grant: { expires_at: string | null } | null }> {
   const [{ data: subscriptionData, error: subscriptionError }, { data: grant, error: grantError }] = await Promise.all([
     supabase
       .from("subscriptions")
@@ -54,7 +54,7 @@ export async function getUserPlan(supabase: SupabaseClient, userId: string): Pro
     && ["active", "trialing", "past_due"].includes(sub.status) // past_due: periodo di tolleranza mentre Stripe ritenta il pagamento
     && (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
   const manualGrantActive = Boolean(grant && (!grant.expires_at || new Date(grant.expires_at).getTime() > Date.now()));
-  return { plan: active || manualGrantActive ? "pro" : "free", subscription: sub };
+  return { plan: active || manualGrantActive ? "pro" : "free", subscription: sub, grant: grant ?? null };
 }
 
 export function appUrl(request: Request) {

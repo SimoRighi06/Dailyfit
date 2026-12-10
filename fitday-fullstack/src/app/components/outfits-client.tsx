@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { RefreshCw, Sparkles, CalendarDays, Shirt, CheckCircle2, WashingMachine, Trash2, History, X } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
-import { AvatarViewer } from "@/app/components/avatar-viewer";
+import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
 import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, localizeMissingItems, statusTranslationKey, useI18n } from "@/lib/i18n";
 import { categoryInitials, colorHex, garmentImageUrl, LAUNDRY_META, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
@@ -26,14 +26,18 @@ export function OutfitsClient() {
   const notify = (msg: string, undo?: () => void) => { if (timer.current) clearTimeout(timer.current); setToast({ msg, undo }); timer.current = setTimeout(() => setToast(null), 6000); };
   useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
 
+  const tRef = useRef(t);
+  useEffect(() => { tRef.current = t; }, [t]);
+
   const load = useCallback(async () => {
+    const t = tRef.current;
     setLoading(true);
     const res = await fetch(`/api/outfits/today?date=${today()}`, { cache: "no-store" });
     const p = await safeJson(res);
     if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.loadError"));
     else setOutfit(p?.outfit ?? null);
     setLoading(false);
-  }, [t]);
+  }, []);
 
   const loadHist = useCallback(async () => {
     setHistLoading(true);

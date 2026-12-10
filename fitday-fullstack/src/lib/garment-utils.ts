@@ -9,7 +9,8 @@ export function garmentImageUrl(g?: Pick<Garment, "image_url"> | null): string |
 
 export function colorHex(color?: string | null): string {
   if (!color) return "#8f8f8f";
-  if (color.startsWith("#")) return color;
+  // Solo esadecimali validi finiscono negli stili inline; il resto passa dalla tabella dei nomi.
+  if (/^#(?:[0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(color)) return color;
   const map: Record<string, string> = {
     black: "#101010", white: "#f4f4f2", grey: "#8a8a8a", gray: "#8a8a8a",
     navy: "#1e2a44", blue: "#4a6fa5", beige: "#c9b896", cream: "#e8e0cc",

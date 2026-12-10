@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { apiError, requireUser, serverError, withSignedUrl, withSignedUrls } from "@/lib/server/api";
-import { readPayload, uploadPhoto, validateGarment } from "@/lib/server/garment-input";
+import { isOwnPhotoPath, readPayload, uploadPhoto, UUID_RE, validateGarment } from "@/lib/server/garment-input";
 import { getUserPlan } from "@/lib/server/billing";
 import { PLAN_LIMITS } from "@/lib/plans";
 import type { Garment } from "@/types/wardrobe";
@@ -27,26 +27,26 @@ export async function POST(request: Request) {
     if ("error" in v) return apiError(v.error!);
 
     const row: Record<string, unknown> = { ...v.data, user_id: user.id };
-    const isRestore = typeof fields.id === "string" && /^[0-9a-f-]{36}$/i.test(fields.id);
-    if (isRestore) row.id = fields.id; // restore (undo)
+    // "Annulla" dopo un'eliminazione rimanda lo stesso id: è un ripristino, non un capo in più.
+    const restoreId = typeof fields.id === "string" && UUID_RE.test(fields.id) ? fields.id : null;
+    if (restoreId) row.id = restoreId;
 
-    // Il ripristino di un capo appena eliminato è sempre permesso.
-    if (!isRestore) {
-      const { plan } = await getUserPlan(supabase, user.id);
-      const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
-      if (Number.isFinite(max)) {
-        const { count, error: cErr } = await supabase.from("garments").select("id", { count: "exact", head: true })
-          .eq("user_id", user.id).eq("category", v.data.category);
-        if (cErr) return serverError("POST garments count", cErr);
-        if ((count ?? 0) >= max) {
-          return NextResponse.json({
-            error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
-            upgrade: true,
-          }, { status: 403 });
-        }
-      }
+    // Il limite vale sempre, anche per i ripristini: si contano gli altri capi della categoria.
+    // Ripristinare un capo appena eliminato resta possibile perché l'eliminazione ha liberato il posto.
+    let countQuery = supabase.from("garments").select("id", { count: "exact", head: true })
+      .eq("user_id", user.id).eq("category", v.data.category as string);
+    if (restoreId) countQuery = countQuery.neq("id", restoreId);
+    const [{ plan }, { count, error: cErr }] = await Promise.all([getUserPlan(supabase, user.id), countQuery]);
+    if (cErr) return serverError("POST garments count", cErr);
+    const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
+    if (Number.isFinite(max) && (count ?? 0) >= max) {
+      return NextResponse.json({
+        error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
+        upgrade: true,
+      }, { status: 403 });
     }
-    if (typeof fields.image_path === "string" && fields.image_path.startsWith(`${user.id}/`)) row.image_path = fields.image_path;
+    // Solo foto caricate da questo utente con il formato generato dal server (niente percorsi arbitrari).
+    if (typeof fields.image_path === "string" && isOwnPhotoPath(fields.image_path, user.id)) row.image_path = fields.image_path;
 
     if (photo) {
       const up = await uploadPhoto(supabase, user.id, photo);

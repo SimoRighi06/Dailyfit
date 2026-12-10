@@ -11,20 +11,38 @@ export function apiError(message: string, status = 400) {
   return NextResponse.json({ error: message }, { status });
 }
 
+/** Richiesta del client da rifiutare con un messaggio già noto all'interfaccia (corpo troppo grande o non valido). */
+export class PayloadError extends Error {
+  constructor(message: string, readonly status = 400) { super(message); }
+}
+
+export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Logs the real cause server-side and returns a generic message, so DB internals never reach the client. */
 export function serverError(tag: string, cause: unknown) {
+  if (cause instanceof PayloadError) return apiError(cause.message, cause.status);
   const detail = cause instanceof Error ? cause.message : typeof cause === "object" && cause && "message" in cause ? String((cause as { message: unknown }).message) : String(cause);
   console.error(`[${tag}]`, detail);
   return apiError("Si è verificato un errore. Riprova tra poco.", 500);
 }
 
-type AuthResult = { supabase: SupabaseClient; user: User; response?: undefined } | { response: NextResponse; supabase?: undefined; user?: undefined };
+/** Identità verificata dell'utente: bastano id ed email alle route. */
+export type SessionUser = Pick<User, "id" | "email">;
+type AuthResult = { supabase: SupabaseClient; user: SessionUser; response?: undefined } | { response: NextResponse; supabase?: undefined; user?: undefined };
 
+/**
+ * Verifica il token della sessione. getClaims() controlla la firma del JWT in locale
+ * (chiavi pubbliche in cache), quindi evita una chiamata di rete a Supabase Auth a ogni richiesta.
+ * Con le vecchie chiavi simmetriche Supabase ricade da solo su getUser().
+ */
 export async function requireUser(): Promise<AuthResult> {
   const supabase = await createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return { response: apiError("Non autorizzato. Fai il login.", 401) };
-  return { supabase, user };
+  const { data, error } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (error || !claims?.sub || claims.role !== "authenticated") {
+    return { response: apiError("Non autorizzato. Fai il login.", 401) };
+  }
+  return { supabase, user: { id: claims.sub, email: typeof claims.email === "string" ? claims.email : undefined } };
 }
 
 /** Attaches short-lived signed URLs (bucket is private) to garments that have a photo. */

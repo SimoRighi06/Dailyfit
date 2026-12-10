@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, requireUser, serverError, withSignedUrl } from "@/lib/server/api";
+import { apiError, requireUser, serverError, UUID_RE, withSignedUrl } from "@/lib/server/api";
 import { getUserPlan } from "@/lib/server/billing";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { readPayload, uploadPhoto, validateGarment } from "@/lib/server/garment-input";
@@ -10,6 +10,7 @@ type Ctx = { params: Promise<{ id: string }> };
 export async function GET(_req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
+    if (!UUID_RE.test(id)) return apiError("Capo non trovato.", 404);
     const auth = await requireUser();
     if (auth.response) return auth.response;
     const { supabase, user } = auth;
@@ -23,6 +24,7 @@ export async function GET(_req: Request, { params }: Ctx) {
 export async function PATCH(request: Request, { params }: Ctx) {
   try {
     const { id } = await params;
+    if (!UUID_RE.test(id)) return apiError("Capo non trovato.", 404);
     const auth = await requireUser();
     if (auth.response) return auth.response;
     const { supabase, user } = auth;
@@ -33,11 +35,13 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const patch = v.data!;
 
     if (patch.category) {
-      const { plan } = await getUserPlan(supabase, user.id);
+      // Piano e categoria attuale in parallelo: la modifica dal pannello invia sempre la categoria.
+      const [{ plan }, { data: current, error: currentError }] = await Promise.all([
+        getUserPlan(supabase, user.id),
+        supabase.from("garments").select("category").eq("id", id).eq("user_id", user.id).maybeSingle(),
+      ]);
       const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
       if (Number.isFinite(max)) {
-        const { data: current, error: currentError } = await supabase.from("garments")
-          .select("category").eq("id", id).eq("user_id", user.id).maybeSingle();
         if (currentError) return serverError("PATCH garment category lookup", currentError);
         if (!current) return apiError("Capo non trovato.", 404);
 
@@ -74,6 +78,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
 export async function DELETE(_req: Request, { params }: Ctx) {
   try {
     const { id } = await params;
+    if (!UUID_RE.test(id)) return apiError("Capo non trovato.", 404);
     const auth = await requireUser();
     if (auth.response) return auth.response;
     const { supabase, user } = auth;

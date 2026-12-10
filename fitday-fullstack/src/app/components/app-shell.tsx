@@ -9,6 +9,23 @@ import { useI18n, LanguageSwitcher } from "@/lib/i18n";
 import { loginHref } from "@/lib/safe-next";
 import { useSessionUser } from "@/lib/use-session";
 
+// Il controllo admin non cambia durante la sessione: una richiesta per utente e caricamento dell'app.
+const adminChecks = new Map<string, Promise<boolean>>();
+function checkAdmin(userId: string) {
+  let check = adminChecks.get(userId);
+  if (!check) {
+    check = fetch("/api/admin/access", { cache: "no-store" })
+      .then((response) => response.ok)
+      .catch((error: unknown) => {
+        console.warn("Impossibile verificare l'accesso admin.", error);
+        adminChecks.delete(userId);
+        return false;
+      });
+    adminChecks.set(userId, check);
+  }
+  return check;
+}
+
 const TICKER = ["ticker.story", "ticker.ready", "ticker.party", "ticker.drop", "ticker.volt"] as const;
 
 export function AppShell({ title, eyebrow, action, children, variant = "default" }: {
@@ -29,14 +46,9 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   useEffect(() => {
     if (!userId) return;
     let active = true;
-    void fetch("/api/admin/access", { cache: "no-store" })
-      .then((response) => {
-        if (active) setAdminState({ userId, allowed: response.ok });
-      })
-      .catch((error: unknown) => {
-        console.warn("Impossibile verificare l'accesso admin.", error);
-        if (active) setAdminState({ userId, allowed: false });
-      });
+    void checkAdmin(userId).then((allowed) => {
+      if (active) setAdminState({ userId, allowed });
+    });
     return () => { active = false; };
   }, [userId]);
 
