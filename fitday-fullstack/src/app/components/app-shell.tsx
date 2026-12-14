@@ -7,6 +7,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n, LanguageSwitcher } from "@/lib/i18n";
 import { loginHref } from "@/lib/safe-next";
+import { ThemeToggle } from "@/lib/theme";
 import { useSessionUser } from "@/lib/use-session";
 
 // Il controllo admin non cambia durante la sessione: una richiesta per utente e caricamento dell'app.
@@ -134,6 +135,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
            
             <div className="head-actions">
               <LanguageSwitcher />
+              <ThemeToggle />
               {action}
               {pathname !== "/pro" && (
                 <Link className="btn btn-quiet" href="/pro" aria-label="FITDAY Pro"><Crown size={13} /> PRO</Link>

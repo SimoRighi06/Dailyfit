@@ -7,6 +7,7 @@ import { ArrowLeft, Eye, EyeOff, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { safeNext } from "@/lib/safe-next";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 
 export default function LoginPage() {
   const { t } = useI18n();
@@ -52,7 +53,7 @@ export default function LoginPage() {
     <div className="login-card">
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 25 }}>
         <Link href="/" className="muted small" style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><ArrowLeft size={13}/> {t("login.back")}</Link>
-        <LanguageSwitcher />
+        <div className="auth-tools"><LanguageSwitcher /><ThemeToggle /></div>
       </div>
       <div className="brand" style={{ padding: 0, marginBottom: 30 }}><span className="brand-mark">f.</span><span>fitday</span></div>
       <span className="pill pill-green"><Sparkles size={11} style={{ marginRight: 5 }}/> {t("login.eyebrow")}</span>
@@ -67,7 +68,7 @@ export default function LoginPage() {
         <button className="btn btn-primary" type="submit" disabled={loading} style={{ width: "100%", marginTop: 4 }}>{loading ? t("login.wait") : mode === "signin" ? t("login.signIn") : mode === "forgot" ? t("login.sendReset") : t("login.signUp")}</button>
         {mode === "signup" && <p className="muted small" style={{ textAlign: "center", margin: 0 }}>{t("login.signupTrust")}</p>}
       </form>
-      <p className="muted small" style={{ textAlign: "center", marginTop: 20 }}>{mode === "signin" ? t("login.newHere") : mode === "forgot" ? "" : t("login.haveAccount")} <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); setError(""); }} style={{ fontWeight: 800, color: "#505b3b", background: "transparent", border: 0 }}>{mode === "signin" ? t("login.createAccount") : mode === "forgot" ? t("login.backToSignIn") : t("login.signIn")}</button></p>
+      <p className="muted small" style={{ textAlign: "center", marginTop: 20 }}>{mode === "signin" ? t("login.newHere") : mode === "forgot" ? "" : t("login.haveAccount")} <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); setError(""); }} className="login-switch">{mode === "signin" ? t("login.createAccount") : mode === "forgot" ? t("login.backToSignIn") : t("login.signIn")}</button></p>
     </div>
   </div>;
 }

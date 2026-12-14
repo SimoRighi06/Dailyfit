@@ -7,6 +7,8 @@ type Message = readonly [italian: string, german: string, english: string];
 
 const messages = {
   "common.language": ["Lingua", "Sprache", "Language"],
+  "common.themeDark": ["Passa al tema scuro", "Zum dunklen Design wechseln", "Switch to dark theme"],
+  "common.themeLight": ["Passa al tema chiaro", "Zum hellen Design wechseln", "Switch to light theme"],
   "common.add": ["Aggiungi", "Hinzufügen", "Add"],
   "common.cancel": ["Annulla", "Abbrechen", "Cancel"],
   "common.close": ["Chiudi", "Schließen", "Close"],

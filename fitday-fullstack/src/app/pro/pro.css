@@ -187,35 +187,35 @@
 
 /* ---- Pagina Pro su sfondo nero (dicembre 2026) ---- */
 .content:has(.pro-page) {
-  background: var(--ink);
+  background: #0b0b0b;
   border-left: 1px solid rgba(255, 255, 255, .12);
 }
 
 .main:has(.pro-page) {
   min-height: 100vh;
-  background-color: var(--ink);
+  background-color: #0b0b0b;
   background-image:
     linear-gradient(to right, rgba(255, 255, 255, .035) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(255, 255, 255, .035) 1px, transparent 1px);
   background-size: 48px 48px;
-  color: var(--paper);
+  color: #fff;
 }
 
-.main:has(.pro-page) .page-title { color: var(--paper); }
+.main:has(.pro-page) .page-title { color: #fff; }
 .main:has(.pro-page) .eyebrow { color: rgba(255, 255, 255, .55); }
 
 .main:has(.pro-page) .page-head .btn:not(.btn-primary) {
   background: transparent;
   border-color: rgba(255, 255, 255, .7);
-  color: var(--paper);
+  color: #fff;
 }
 
 .main:has(.pro-page) .page-head .btn-primary { border-color: var(--volt); }
 
 .main:has(.pro-page) .page-head select {
-  background: var(--ink);
+  background: #0b0b0b;
   border-color: rgba(255, 255, 255, .7);
-  color: var(--paper);
+  color: #fff;
 }
 
 .pro-page .pro-lead { color: rgba(255, 255, 255, .8); }
@@ -225,7 +225,7 @@
 .pro-page .pro-faq {
   background: #161616;
   border-color: rgba(255, 255, 255, .22);
-  color: var(--paper);
+  color: #fff;
 }
 
 .pro-page .pro-plan:not(.pro-plan-featured) li svg { color: rgba(255, 255, 255, .7); }
@@ -239,4 +239,4 @@
 .pro-page .pro-faq p { color: rgba(255, 255, 255, .75); }
 .pro-page .small,
 .pro-page .muted { color: inherit; }
-body:has(.pro-page) { background: var(--ink); }
+body:has(.pro-page) { background: #0b0b0b; }

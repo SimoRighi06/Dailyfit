@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
+import { ThemeToggle } from "@/lib/theme";
 import { useSessionUser } from "@/lib/use-session";
 
 /** Pagina di arrivo del link di recupero: Supabase apre una sessione temporanea e qui si sceglie la nuova password. */
@@ -36,7 +37,7 @@ export default function ResetPasswordPage() {
       <div className="login-card">
         <div className="login-top">
           <Link href="/" className="muted small">{t("login.back")}</Link>
-          <LanguageSwitcher />
+          <div className="auth-tools"><LanguageSwitcher /><ThemeToggle /></div>
         </div>
         <h1>{t("reset.title")}</h1>
         {!ready ? (

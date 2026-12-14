@@ -46,6 +46,10 @@ type GarmentSpec = {
   fabric: "knit" | "denim" | "twill" | "leather" | "rib";
   roughness: number;
   renderOrder: number;
+  /** Caduta del tessuto sul busto (0–1): sotto le ascelle la maglia scende dritta invece di seguire vita e addominali. */
+  drape?: number;
+  /** Caduta sulle gambe (0–1) e quanto si stringe verso l'orlo (1 = gamba dritta). */
+  legDrape?: { amount: number; keep: number };
 };
 
 /* ------------------------------------------------------------------ */
@@ -212,6 +216,90 @@ const smooth = (e0: number, e1: number, x: number) => {
   return t * t * (3 - 2 * t);
 };
 
+
+/** Colore delle finiture (costine, cinta): appena più scuro del capo, come il tessuto a coste. */
+function trimColor(c: THREE.Color) {
+  return c.clone().multiplyScalar(0.86);
+}
+
+/** Bordi aperti di una mesh (colletto, orli, polsini) come anelli ordinati di vertici. */
+function boundaryLoops(tris: Uint32Array) {
+  // chiave numerica dello spigolo (più veloce delle stringhe)
+  const count = new Map<number, number>();
+  const K = 1 << 20;
+  const key = (a: number, b: number) => (a < b ? a * K + b : b * K + a);
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t], b = tris[t + 1], c = tris[t + 2];
+    const k1 = key(a, b), k2 = key(b, c), k3 = key(c, a);
+    count.set(k1, (count.get(k1) ?? 0) + 1);
+    count.set(k2, (count.get(k2) ?? 0) + 1);
+    count.set(k3, (count.get(k3) ?? 0) + 1);
+  }
+  const next = new Map<number, number[]>();
+  for (const [k, c] of count) {
+    if (c !== 1) continue;
+    const a = Math.floor(k / K), b = k % K;
+    if (!next.has(a)) next.set(a, []);
+    if (!next.has(b)) next.set(b, []);
+    next.get(a)!.push(b);
+    next.get(b)!.push(a);
+  }
+  const seen = new Set<number>();
+  const loops: { loop: number[]; closed: boolean }[] = [];
+  for (const start of next.keys()) {
+    if (seen.has(start)) continue;
+    const loop = [start];
+    seen.add(start);
+    let prev = -1, cur = start;
+    for (;;) {
+      const nb = (next.get(cur) ?? []).find((x) => x !== prev && !seen.has(x));
+      if (nb === undefined) break;
+      loop.push(nb);
+      seen.add(nb);
+      prev = cur;
+      cur = nb;
+    }
+    if (loop.length >= 12) loops.push({ loop, closed: (next.get(cur) ?? []).includes(start) });
+  }
+  return loops;
+}
+
+/**
+ * Raggio massimo del capo attorno a un asse verticale, per angolo e altezza:
+ * serve per appoggiare cappuccio e tasca sopra al tessuto senza che lo attraversino.
+ */
+function radialHull(v: Float32Array, ids: number[], cx: number, cz: number) {
+  const A = 64, H = 48;
+  let y0 = Infinity, y1 = -Infinity;
+  for (const i of ids) { const y = v[i * 3 + 1]; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const span = Math.max(1e-3, y1 - y0);
+  const grid = new Float32Array(A * H);
+  const hb = (y: number) => Math.min(H - 1, Math.max(0, Math.floor(((y - y0) / span) * H)));
+  const ab = (a: number) => ((Math.floor((a / (Math.PI * 2) + 1) * A) % A) + A) % A;
+  for (const i of ids) {
+    const o = i * 3, x = v[o] - cx, z = v[o + 2] - cz;
+    const k = hb(v[o + 1]) * A + ab(Math.atan2(z, x));
+    grid[k] = Math.max(grid[k], Math.hypot(x, z));
+  }
+  // riempie i buchi con i vicini (stessa altezza, poi altezze adiacenti)
+  for (let h = 0; h < H; h++) {
+    for (let a = 0; a < A; a++) {
+      if (grid[h * A + a] > 0) continue;
+      let best = 0;
+      for (let d = 1; d < A / 2 && !best; d++) best = Math.max(grid[h * A + ((a + d) % A)], grid[h * A + ((a - d + A) % A)]);
+      grid[h * A + a] = best;
+    }
+  }
+  return (angle: number, y: number) => {
+    if (y < y0 - 0.02 || y > y1 + 0.02) return 0;
+    const h = hb(y), a = ab(angle);
+    let r = grid[h * A + a];
+    if (h > 0) r = Math.max(r, grid[(h - 1) * A + a]);
+    if (h < H - 1) r = Math.max(r, grid[(h + 1) * A + a]);
+    return r;
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /*  Materiali                                                          */
 /* ------------------------------------------------------------------ */
@@ -276,6 +364,8 @@ type GarmentMesh = {
   mesh: THREE.Mesh;
   uniforms: ReturnType<typeof garmentMaterial>["uniforms"];
   photo: GarmentPhoto | null;
+  /** Finiture: costine (colletto, orlo, polsini), cinta, cappuccio e tasca della felpa. */
+  trim: THREE.Mesh | null;
 };
 
 const BASE_LAYER = {
@@ -818,11 +908,12 @@ export class HumanAvatar {
       projection: "front",
       backMix: 0.6,
       // sul corpo femminile il tessuto non segue il seno nel dettaglio: più levigatura
-      smoothing: this.cfg?.sex === "female" ? 18 : 10,
+      smoothing: (this.cfg?.sex === "female" ? 18 : 12) + (fabric === "rib" ? 7 : 3) + (loose > 0 ? 4 : 0),
       cuts: { hem, collar, sleeve },
       fabric,
       roughness: 0.9,
       renderOrder: order,
+      drape: loose > 0 ? 0.95 : loose < 0 ? 0.45 : 0.8,
     });
 
     switch (g.category) {
@@ -855,6 +946,7 @@ export class HumanAvatar {
           backMix: 0.3,
           smoothing: 8,
           cuts: { rise, legHem: hemLeg },
+          legDrape: g.category === "briefs" ? undefined : { amount: loose > 0 ? 0.95 : loose < 0 ? 0.35 : 0.75, keep: loose > 0 ? 0.96 : loose < 0 ? 0.6 : 0.74 },
           fabric: g.category === "jeans" ? "denim" : "twill",
           roughness: g.category === "jeans" ? 0.85 : 0.9,
           renderOrder: 2,
@@ -911,6 +1003,11 @@ export class HumanAvatar {
       if (!w || w.id !== gm.garment.id || w.photoUrl?.split("?")[0] !== gm.garment.photoUrl?.split("?")[0] || w.fit !== gm.garment.fit) {
         this.root.remove(gm.mesh);
         gm.mesh.geometry.dispose();
+        if (gm.trim) {
+          this.root.remove(gm.trim);
+          gm.trim.geometry.dispose();
+          (gm.trim.material as THREE.Material).dispose();
+        }
         (gm.mesh.material as THREE.Material).dispose();
         this.garments.delete(key);
       }
@@ -933,7 +1030,7 @@ export class HumanAvatar {
         mesh.receiveShadow = true;
         mesh.frustumCulled = false;
         mesh.renderOrder = spec.renderOrder;
-        gm = { key, spec, garment: g, mesh, uniforms, photo: null };
+        gm = { key, spec, garment: g, mesh, uniforms, photo: null, trim: null };
         this.garments.set(key, gm);
         this.root.add(mesh);
         if (g.photoUrl) this.attachPhoto(gm, g.photoUrl);
@@ -1167,7 +1264,9 @@ export class HumanAvatar {
       verts[o + 1] += sn[o + 1] * off;
       verts[o + 2] += sn[o + 2] * off;
     }
-    taubin(verts, used, this.adj, 2);
+    if (spec.drape) this.drapeTorso(verts, used, spec.drape);
+    if (spec.legDrape) this.drapeLegs(verts, used, spec.legDrape.amount, spec.legDrape.keep);
+    taubin(verts, used, this.adj, spec.drape || spec.legDrape ? 3 : 2);
     const sole = spec.slot === "shoes" ? 0.018 : 0;
     for (let i = 0; i < count; i++) {
       if (!used[i]) continue;
@@ -1195,6 +1294,393 @@ export class HumanAvatar {
     geo.setIndex(new THREE.BufferAttribute(tris, 1));
     geo.computeVertexNormals();
     geo.computeBoundingSphere();
+    this.buildTrims(gm, verts, tris, geo.getAttribute("normal").array as Float32Array);
+  }
+
+  /**
+   * Finiture del capo, costruite sui bordi veri della mesh: costine a colletto, orlo e polsini,
+   * cinta e orli dei pantaloni, cappuccio e tasca a marsupio delle felpe.
+   * Coprono anche il bordo "a gradini" della mesh, che da vicino si notava.
+   */
+  private buildTrims(gm: GarmentMesh, v: Float32Array, tris: Uint32Array, nrm: Float32Array) {
+    const spec = gm.spec;
+    const cat = gm.garment.category;
+    if (gm.key.startsWith("base-") || spec.slot === "socks" || spec.slot === "shoes" || cat === "tank") return;
+    const d = this.d, J = this.J;
+    const scale = this.torsoLen / 0.6;
+    const heavy = cat === "hoodie" || cat === "crewneck";
+    const pos: number[] = [], uv: number[] = [], uv1: number[] = [], index: number[] = [];
+
+    // centro del capo, per orientare le fasce verso il tessuto
+    let gx = 0, gy = 0, gz = 0, gn = 0;
+    for (let t = 0; t < tris.length; t++) { const o = tris[t] * 3; gx += v[o]; gy += v[o + 1]; gz += v[o + 2]; gn++; }
+    const gc = new THREE.Vector3(gx / gn, gy / gn, gz / gn);
+
+    // solo i bordi veri del capo: i piccoli buchi della mesh non diventano costine
+    const perim = (loop: number[]) => {
+      let L = 0;
+      for (let k = 0; k < loop.length; k++) {
+        const a = loop[k] * 3, b = loop[(k + 1) % loop.length] * 3;
+        L += Math.hypot(v[a] - v[b], v[a + 1] - v[b + 1], v[a + 2] - v[b + 2]);
+      }
+      return L;
+    };
+    const loops = boundaryLoops(tris)
+      .map((x) => ({ ...x, L: perim(x.loop) }))
+      .filter((x) => x.L > 0.14 * scale)
+      .sort((x, y) => y.L - x.L)
+      .slice(0, 6);
+    let collar: THREE.Vector3[] | null = null;
+    let hemY = Infinity;
+    for (const { loop, closed } of loops) {
+      const n = loop.length;
+      const at = (k: number) => (closed ? (k + n) % n : Math.min(n - 1, Math.max(0, k)));
+      // posizioni levigate lungo l'anello (il bordo della mesh è a gradini)
+      let P = loop.map((i) => new THREE.Vector3(v[i * 3], v[i * 3 + 1], v[i * 3 + 2]));
+      const N0 = loop.map((i) => new THREE.Vector3(nrm[i * 3], nrm[i * 3 + 1], nrm[i * 3 + 2]));
+      for (let it = 0; it < 10; it++) P = P.map((p, k) => (!closed && (k === 0 || k === n - 1) ? p : p.clone().multiplyScalar(0.5).addScaledVector(P[at(k - 1)].clone().add(P[at(k + 1)]), 0.25)));
+      const c = P.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / n);
+      let arms = 0, legs = 0;
+      for (const i of loop) { const k = d.kind[i]; if (k === 1 || k === 2) arms++; if (k === 3 || k === 4) legs++; }
+      let type: "collar" | "hem" | "cuff" | "waist" | "legHem";
+      if (spec.slot === "bottom") type = legs > n / 2 ? "legHem" : "waist";
+      else type = arms > n / 2 ? "cuff" : c.y > Math.min(J["l-shoulder"].y, J["r-shoulder"].y) - 0.06 * scale ? "collar" : "hem";
+      // la cinta resta sotto alla maglia: si disegna solo se sopra non c'è niente (o una canotta)
+      const topCat = this.outfit.top?.category;
+      if (type === "waist" && topCat && topCat !== "tank") continue;
+      if (type === "hem") hemY = Math.min(hemY, c.y);
+      if (type === "collar" && closed) collar = P;
+      const [rN, rB] =
+        type === "collar" ? (heavy ? [0.005, 0.01] : [0.0035, 0.007]) :
+        type === "hem" ? (heavy ? [0.006, 0.024] : [0.003, 0.006]) :
+        type === "cuff" ? (heavy ? [0.006, 0.022] : [0.003, 0.006]) :
+        type === "waist" ? [0.005, 0.02] : [0.004, 0.007];
+      const toGarment = gc.clone().sub(c);
+      const M = 10;
+      const base = pos.length / 3;
+      let arc = 0;
+      const steps = closed ? n : n - 1;
+      for (let k = 0; k <= steps; k++) {
+        const p = P[k % n];
+        if (k > 0) arc += p.distanceTo(P[(k - 1) % n]);
+        const T = P[at(k + 1)].clone().sub(P[at(k - 1)]).normalize();
+        // verso l'esterno dell'anello (le normali della mesh sul bordo sono poco affidabili)
+        const N = p.clone().sub(c);
+        N.addScaledVector(T, -N.dot(T));
+        if (N.lengthSq() < 1e-10) N.copy(N0[k % n]);
+        N.normalize();
+        const B = new THREE.Vector3().crossVectors(T, N).normalize();
+        if (B.dot(toGarment) < 0) B.negate();
+        // colletto: la costina scende sul tessuto; orli e polsini: la fascia continua il capo oltre il bordo
+        const center = type === "collar"
+          ? p.clone().addScaledVector(B, rB * 0.65).addScaledVector(N, rN * 0.7)
+          : p.clone().addScaledVector(B, -rB * 0.6).addScaledVector(N, rN * 0.15);
+        for (let j = 0; j <= M; j++) {
+          const th = (j / M) * Math.PI * 2;
+          const q = center.clone().addScaledVector(N, Math.cos(th) * rN).addScaledVector(B, Math.sin(th) * rB);
+          pos.push(q.x, q.y, q.z);
+          uv.push(arc * 10, j / M);
+          uv1.push(arc * 10, (j / M) * 0.4);
+        }
+      }
+      for (let k = 0; k < steps; k++) {
+        for (let j = 0; j < M; j++) {
+          const a = base + k * (M + 1) + j, b = a + 1, c2 = a + M + 1, d2 = c2 + 1;
+          index.push(a, c2, b, b, c2, d2);
+        }
+      }
+    }
+
+    if (cat === "hoodie") {
+      // superficie del busto (tessuto), per appoggiarci sopra cappuccio e tasca
+      const ids: number[] = [];
+      for (let t = 0; t < tris.length; t++) { const i = tris[t]; if (d.kind[i] === 0 || d.kind[i] === 5) ids.push(i); }
+      const cx = (J.pelvis.x + J.neck.x) / 2;
+      let cz = 0;
+      for (const i of ids) cz += v[i * 3 + 2];
+      cz /= Math.max(1, ids.length);
+      const hull = radialHull(v, ids, cx, cz);
+      const place = (x: number, y: number, z: number, gap: number) => {
+        const a = Math.atan2(z - cz, x - cx), r = Math.hypot(x - cx, z - cz);
+        const rh = hull(a, y);
+        if (rh > 0 && r < rh + gap) {
+          const f = (rh + gap) / Math.max(r, 1e-4);
+          return [cx + (x - cx) * f, y, cz + (z - cz) * f];
+        }
+        return [x, y, z];
+      };
+      /** Punto sul davanti del capo a distanza dx dal centro: raggio contro i soli triangoli del davanti, in basso. */
+      const frontTris: number[] = [];
+      if (Number.isFinite(hemY)) {
+        for (let t = 0; t < tris.length; t += 3) {
+          const i0 = tris[t], i1 = tris[t + 1], i2 = tris[t + 2];
+          const y = (v[i0 * 3 + 1] + v[i1 * 3 + 1] + v[i2 * 3 + 1]) / 3;
+          const z = (v[i0 * 3 + 2] + v[i1 * 3 + 2] + v[i2 * 3 + 2]) / 3;
+          if (y > hemY - 0.02 && y < hemY + 0.25 * scale && z > cz) frontTris.push(i0, i1, i2);
+        }
+      }
+      const frontGeo = new THREE.BufferGeometry();
+      frontGeo.setAttribute("position", new THREE.BufferAttribute(v, 3));
+      frontGeo.setIndex(frontTris);
+      const frontMesh = new THREE.Mesh(frontGeo, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+      const ray = new THREE.Raycaster();
+      const frontPoint = (dx: number, y: number) => {
+        ray.set(new THREE.Vector3(cx + dx, y, cz + 1), new THREE.Vector3(0, 0, -1));
+        const hit = ray.intersectObject(frontMesh, false)[0];
+        const z = hit ? hit.point.z : cz + (hull(Math.PI / 2, y) || 0.13);
+        return [cx + dx, y, z + 0.005];
+      };
+
+      if (collar) {
+        // cappuccio abbassato: un "rotolo" che parte dal colletto e ricade sulla schiena
+        const P = collar as THREE.Vector3[];
+        const n = P.length;
+        const nc = P.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / n);
+        const V = 16;
+        const base = pos.length / 3;
+        for (let k = 0; k <= n; k++) {
+          const p = P[k % n];
+          const H = new THREE.Vector3(p.x - nc.x, 0, p.z - nc.z);
+          const len = H.length();
+          if (len > 1e-5) H.multiplyScalar(1 / len);
+          const backness = Math.max(0, -H.z);
+          const w = smooth(0.15, 0.7, -H.z);
+          for (let j = 0; j <= V; j++) {
+            const t = j / V;
+            const out = (0.035 * Math.sin(Math.PI * t) + 0.015 * t) * (0.35 + 0.65 * backness) * w * scale;
+            const up = (0.02 * Math.sin(Math.PI * t * 0.8) - (0.03 + 0.15 * backness) * Math.pow(t, 1.5)) * w * scale;
+            const q = place(p.x + H.x * out, p.y + up, p.z + H.z * out, (0.004 + 0.01 * Math.sin(Math.PI * t)) * w);
+            pos.push(q[0], q[1], q[2]);
+            uv.push(k / n, t);
+            uv1.push((k / n) * 12, t * 4);
+          }
+        }
+        for (let k = 0; k < n; k++) {
+          for (let j = 0; j < V; j++) {
+            const a = base + k * (V + 1) + j, b = a + 1, c2 = a + V + 1, d2 = c2 + 1;
+            index.push(a, c2, b, b, c2, d2);
+          }
+        }
+      }
+
+      const pocketEdge: THREE.Vector3[] = [];
+      if (Number.isFinite(hemY)) {
+        // tasca a marsupio sul davanti, sopra l'orlo
+        const X = 12, Y = 7;
+        const grid: [number, number, number[]][] = [];
+        const y0 = hemY + 0.035 * scale, y1 = hemY + 0.17 * scale;
+        const base = pos.length / 3;
+        for (let j = 0; j <= Y; j++) {
+          const t = j / Y;
+          const y = y0 + (y1 - y0) * t;
+          const half = (0.115 - 0.03 * t) * scale;
+          for (let i = 0; i <= X; i++) {
+            const q = frontPoint((i / X - 0.5) * 2 * half, y);
+            pos.push(q[0], q[1], q[2]);
+            if (i === 0 || i === X || j === Y) grid.push([i, j, q]);
+            uv.push(i / X, t);
+            uv1.push((i / X) * 3, t * 1.5);
+          }
+        }
+        for (let j = 0; j < Y; j++) {
+          for (let i = 0; i < X; i++) {
+            const a = base + j * (X + 1) + i, b = a + 1, c2 = a + X + 1, d2 = c2 + 1;
+            index.push(a, b, c2, b, d2, c2);
+          }
+        }
+        // contorno: lato sinistro dal basso, bordo alto, lato destro verso il basso
+        const get = (i: number, j: number) => grid.find((g) => g[0] === i && g[1] === j)![2];
+        for (let j = 0; j <= Y; j++) pocketEdge.push(new THREE.Vector3(...get(0, j)));
+        for (let i = 1; i <= X; i++) pocketEdge.push(new THREE.Vector3(...get(i, Y)));
+        for (let j = Y - 1; j >= 0; j--) pocketEdge.push(new THREE.Vector3(...get(X, j)));
+      }
+      if (pocketEdge.length > 2) {
+        // bordino della tasca (lati e bordo alto), come una cucitura in rilievo
+        const M = 6, r = 0.0035;
+        const base = pos.length / 3;
+        for (let k = 0; k < pocketEdge.length; k++) {
+          const p = pocketEdge[k];
+          const T = pocketEdge[Math.min(pocketEdge.length - 1, k + 1)].clone().sub(pocketEdge[Math.max(0, k - 1)]).normalize();
+          const N = new THREE.Vector3(p.x - cx, 0, p.z - cz).normalize();
+          N.addScaledVector(T, -N.dot(T)).normalize();
+          const B = new THREE.Vector3().crossVectors(T, N).normalize();
+          for (let j = 0; j <= M; j++) {
+            const th = (j / M) * Math.PI * 2;
+            const q = p.clone().addScaledVector(N, Math.cos(th) * r + 0.001).addScaledVector(B, Math.sin(th) * r);
+            pos.push(q.x, q.y, q.z);
+            uv.push(k / pocketEdge.length, j / M);
+            uv1.push(k * 0.3, (j / M) * 0.2);
+          }
+        }
+        for (let k = 0; k < pocketEdge.length - 1; k++) {
+          for (let j = 0; j < M; j++) {
+            const a = base + k * (M + 1) + j, b = a + 1, c2 = a + M + 1, d2 = c2 + 1;
+            index.push(a, c2, b, b, c2, d2);
+          }
+        }
+      }
+      frontGeo.dispose();
+      (frontMesh.material as THREE.Material).dispose();
+    }
+
+    if (!pos.length) return;
+    if (!gm.trim) {
+      const base = gm.photo?.average ?? new THREE.Color(gm.garment.color);
+      const mat = new THREE.MeshPhysicalMaterial({
+        color: trimColor(base),
+        roughness: 0.92,
+        metalness: 0,
+        sheen: 0.5,
+        sheenRoughness: 0.8,
+        normalMap: fabricNormalMap(spec.slot === "bottom" ? spec.fabric : "rib"),
+        normalScale: new THREE.Vector2(0.6, 0.6),
+        side: THREE.DoubleSide,
+      });
+      mat.normalMap!.channel = 1;
+      const mesh = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.frustumCulled = false;
+      mesh.renderOrder = spec.renderOrder + 1;
+      gm.trim = mesh;
+      this.root.add(mesh);
+    }
+    const geo = gm.trim.geometry;
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute("uv1", new THREE.Float32BufferAttribute(uv1, 2));
+    geo.setIndex(index);
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+  }
+
+  /**
+   * Caduta sul busto: per ogni direzione attorno al busto si prende il raggio massimo dalle ascelle in giù
+   * (petto, scapole, pancia) e i punti più interni (vita, addominali, schiena) vengono spinti fino lì.
+   * Il tessuto "cade" dal punto più sporgente invece di aderire al corpo.
+   */
+  private drapeTorso(v: Float32Array, used: Uint8Array, amount: number) {
+    const d = this.d, J = this.J;
+    const scale = this.torsoLen / 0.6;
+    const yTop = Math.min(J["l-shoulder"].y, J["r-shoulder"].y) - 0.075 * scale;
+    const cx = (J.pelvis.x + J.neck.x) / 2;
+    const ids: number[] = [];
+    let zs = 0, yMin = Infinity;
+    for (let i = 0; i < d.count; i++) {
+      if (!used[i] || d.kind[i] !== 0) continue;
+      const y = v[i * 3 + 1];
+      if (y > yTop + 0.03 * scale) continue;
+      ids.push(i);
+      zs += v[i * 3 + 2];
+      if (y < yMin) yMin = y;
+    }
+    if (ids.length < 50) return;
+    const cz = zs / ids.length;
+    const A = 72, H = 36;
+    const span = Math.max(1e-3, yTop + 0.03 * scale - yMin);
+    const hb = (y: number) => Math.min(H - 1, Math.max(0, Math.floor(((y - yMin) / span) * H)));
+    const ab = (x: number, z: number) => (Math.atan2(z - cz, x - cx) / (Math.PI * 2) + 1) * A;
+    const binMax = new Float32Array(A * H);
+    for (const i of ids) {
+      const o = i * 3, x = v[o] - cx, z = v[o + 2] - cz;
+      const k = hb(v[o + 1]) * A + (Math.floor(ab(v[o], v[o + 2])) % A);
+      binMax[k] = Math.max(binMax[k], Math.hypot(x, z));
+    }
+    // dall'alto verso il basso: il raggio "trattenuto" è il massimo incontrato finora
+    const target = new Float32Array(A * H);
+    const run = new Float32Array(A);
+    for (let h = H - 1; h >= 0; h--) {
+      for (let a = 0; a < A; a++) {
+        const m = binMax[h * A + a];
+        if (m > 0) run[a] = Math.max(run[a] * 0.997, m);
+        target[h * A + a] = run[a];
+      }
+    }
+    // levigatura circolare per non creare spigoli
+    const tmp = new Float32Array(A);
+    for (let h = 0; h < H; h++) {
+      for (let pass = 0; pass < 3; pass++) {
+        for (let a = 0; a < A; a++) tmp[a] = 0.25 * target[h * A + ((a + A - 1) % A)] + 0.5 * target[h * A + a] + 0.25 * target[h * A + ((a + 1) % A)];
+        target.set(tmp, h * A);
+      }
+    }
+    for (const i of ids) {
+      const o = i * 3, x = v[o] - cx, z = v[o + 2] - cz;
+      const r = Math.hypot(x, z);
+      if (r < 1e-4) continue;
+      const af = ab(v[o], v[o + 2]);
+      const a0 = Math.floor(af) % A, a1 = (a0 + 1) % A, w = af - Math.floor(af);
+      const h = hb(v[o + 1]);
+      const rt = target[h * A + a0] * (1 - w) + target[h * A + a1] * w;
+      if (rt <= r) continue;
+      const k = amount * smooth(yTop + 0.03 * scale, yTop - 0.05 * scale, v[o + 1]);
+      const f = (r + (rt - r) * k) / r;
+      v[o] = cx + x * f;
+      v[o + 2] = cz + z * f;
+    }
+  }
+
+  /** Caduta sulle gambe: dalla coscia in giù la gamba del pantalone scende quasi dritta (keep = quanto si stringe). */
+  private drapeLegs(v: Float32Array, used: Uint8Array, amount: number, keep: number) {
+    const d = this.d, J = this.J;
+    const A = 48, T = 32, t0 = 0.35, t1 = 2.0;
+    for (const sd of ["l", "r"] as const) {
+      const kind = sd === "l" ? 3 : 4;
+      const H = J[`${sd}-upper-leg`], K = J[`${sd}-knee`], N = J[`${sd}-ankle`];
+      const ax = { x: 0, z: 0 };
+      const axis = (t: number) => {
+        if (t < 1) { ax.x = H.x + (K.x - H.x) * t; ax.z = H.z + (K.z - H.z) * t; }
+        else { const u = Math.min(1, t - 1); ax.x = K.x + (N.x - K.x) * u; ax.z = K.z + (N.z - K.z) * u; }
+        return ax;
+      };
+      const ids: number[] = [];
+      for (let i = 0; i < d.count; i++) if (used[i] && d.kind[i] === kind && d.limbT[i] >= t0 - 0.1) ids.push(i);
+      if (ids.length < 30) continue;
+      const tb = (t: number) => Math.min(T - 1, Math.max(0, Math.floor(((t - t0) / (t1 - t0)) * T)));
+      const binMax = new Float32Array(A * T);
+      const polar = (i: number) => {
+        const c = axis(d.limbT[i]);
+        const x = v[i * 3] - c.x, z = v[i * 3 + 2] - c.z;
+        return { c: { x: c.x, z: c.z }, x, z, r: Math.sqrt(x * x + z * z), a: (Math.atan2(z, x) / (Math.PI * 2) + 1) * A };
+      };
+      for (const i of ids) {
+        if (d.limbT[i] < t0) continue;
+        const p = polar(i);
+        const k = tb(d.limbT[i]) * A + (Math.floor(p.a) % A);
+        binMax[k] = Math.max(binMax[k], p.r);
+      }
+      const decay = Math.pow(keep, 1 / T);
+      const target = new Float32Array(A * T);
+      const run = new Float32Array(A);
+      for (let h = 0; h < T; h++) {
+        for (let a = 0; a < A; a++) {
+          const m = binMax[h * A + a];
+          run[a] = Math.max(run[a] * decay, m);
+          target[h * A + a] = run[a];
+        }
+      }
+      const tmp = new Float32Array(A);
+      for (let h = 0; h < T; h++) {
+        for (let pass = 0; pass < 4; pass++) {
+          for (let a = 0; a < A; a++) tmp[a] = 0.25 * target[h * A + ((a + A - 1) % A)] + 0.5 * target[h * A + a] + 0.25 * target[h * A + ((a + 1) % A)];
+          target.set(tmp, h * A);
+        }
+      }
+      for (const i of ids) {
+        const t = d.limbT[i];
+        if (t < t0) continue;
+        const p = polar(i);
+        if (p.r < 1e-4) continue;
+        const a0 = Math.floor(p.a) % A, a1 = (a0 + 1) % A, w = p.a - Math.floor(p.a);
+        const h = tb(t);
+        const rt = target[h * A + a0] * (1 - w) + target[h * A + a1] * w;
+        if (rt <= p.r) continue;
+        const k = amount * smooth(t0, t0 + 0.25, t);
+        const f = (p.r + (rt - p.r) * k) / p.r;
+        v[i * 3] = p.c.x + p.x * f;
+        v[i * 3 + 2] = p.c.z + p.z * f;
+      }
+    }
   }
 
   private attachPhoto(gm: GarmentMesh, url: string) {
@@ -1210,6 +1696,7 @@ export class HumanAvatar {
         gm.uniforms.uHasMap.value = 1;
         mat.sheenColor.copy(photo.average).lerp(new THREE.Color("#ffffff"), 0.3);
         mat.needsUpdate = true;
+        if (gm.trim) (gm.trim.material as THREE.MeshPhysicalMaterial).color.copy(trimColor(photo.average));
         this.onChange?.();
       })
       .catch((e) => {

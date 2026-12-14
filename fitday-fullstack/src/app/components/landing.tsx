@@ -12,7 +12,7 @@ import "./landing.css";
 
 /** Look dimostrativo (solo colori: chi visita non ha ancora foto). */
 const DEMO_OUTFIT: Outfit = {
-  top: { id: "demo-top", category: "hoodie", name: "Hoodie", fit: "regular", color: "#c8ef00" },
+  top: { id: "demo-top", category: "hoodie", name: "Hoodie", fit: "relaxed", color: "#c8ef00" },
   bottom: { id: "demo-bottom", category: "jeans", name: "Jeans", fit: "regular", color: "#2f4166" },
   shoes: { id: "demo-shoes", category: "shoes", name: "Sneakers", color: "#f2f2ee" },
 };

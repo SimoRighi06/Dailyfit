@@ -105,3 +105,25 @@ Modificati:
 5. Privacy policy e pulsante "Elimina account". Per un'app che conserva foto sono obbligatori in UE, e la loro assenza fa calare la fiducia.
 6. Email di onboarding: benvenuto, "aggiungi altri 3 capi", e "hai raggiunto il limite, prova Pro".
 7. Puoi cancellare la cartella `.playwright-shots/` nella root del progetto: contiene solo gli screenshot del primo test.
+
+---
+
+## 6. Aggiornamento del pomeriggio (14 dicembre)
+
+**Pagina Pro su sfondo nero**: la pagina resta nera in entrambi i temi. La card Pro ha bordo e ombra Volt. File: `src/app/pro/pro.css`.
+
+**Avatar più realistico**: modifiche in `src/lib/avatar/human-avatar.ts`. Backup: `backup-human-avatar-prima-2026-12-14.zip`.
+- I vestiti cadono dal punto più sporgente, invece di aderire a vita e addominali. I pantaloni scendono dritti dalla coscia, in base al fit.
+- Colletto, orlo e polsini hanno le costine. La cinta dei jeans si vede solo quando sopra non c'è una maglia.
+- Le felpe hanno il cappuccio abbassato sulla schiena e la tasca a marsupio con bordino.
+- Il ricalcolo quando si muovono gli slider è circa 1,6 volte più lento di prima.
+- Nella demo della home la felpa ha il fit "relaxed".
+- Le "foto" dei capi di Test1 sono disegni: con foto vere il risultato migliora molto.
+
+**Tema chiaro/scuro**: nuovo file `src/lib/theme.tsx`. Backup: `backup-prima-tema-scuro-2026-12-14.zip`.
+- Il pulsante luna/sole si trova accanto alla lingua, in tutte le pagine, nel login e nel reset password.
+- La scelta resta salvata nel browser. Al primo accesso si segue il tema del sistema.
+- Uno script nel `<head>` applica il tema prima che la pagina venga disegnata, così non lampeggia.
+- Nel tema scuro sidebar, ticker, hero con foto e sezioni nere restano identiche. Gli elementi Volt mantengono il testo nero. Lo sfondo dell'avatar 3D diventa scuro.
+- Controllato con Playwright su home, demo, login, gate del guardaroba e Pro, sia in chiaro sia in scuro.
+- Le pagine che richiedono l'accesso (armadio, outfit, avatar, admin) non le ho potute vedere da loggato: vanno ricontrollate.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Anton, Space_Grotesk, Space_Mono } from "next/font/google";
 import { LanguageProvider } from "@/lib/i18n";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--ff-display" });
@@ -25,8 +26,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="it" className={`${anton.variable} ${grotesk.variable} ${mono.variable}`}>
+    <html lang="it" className={`${anton.variable} ${grotesk.variable} ${mono.variable}`} suppressHydrationWarning>
+      <head>
+        {/* tema chiaro/scuro prima del primo disegno, senza lampi */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body><LanguageProvider>{children}</LanguageProvider></body>
     </html>
   );
-}
+}

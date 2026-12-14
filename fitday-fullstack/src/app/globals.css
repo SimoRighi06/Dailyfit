@@ -2796,3 +2796,93 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .chip.chip-pro { position: static; display: inline-block; vertical-align: middle; margin-left: 6px; background: var(--volt); color: var(--ink); }
+
+/* ============ TEMA SCURO ============
+   Si attiva con <html data-theme="dark"> (pulsante luna/sole in alto).
+   I colori base si invertono; le parti che sono già nere nel tema chiaro
+   (sidebar, ticker, hero con foto, sezioni scure) restano identiche. */
+.theme-toggle {
+  min-height: 42px;
+  min-width: 42px;
+  padding: 0 12px;
+}
+
+.auth-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #f2f2ee;
+  --paper: #161616;
+  --paper-2: #0b0b0b;
+  --grey: #a3a3a0;
+  --shadow-sm: 4px 4px 0 #3a3a3a;
+  --shadow-md: 6px 6px 0 #3a3a3a;
+  --shadow-lg: 10px 10px 0 var(--volt);
+}
+
+/* contenitori scuri per natura: dentro valgono i colori del tema chiaro */
+:root[data-theme="dark"] :is(
+  .sidebar, .ticker, .dashboard-hero, .page-head-home, .dashboard-wardrobe,
+  .lp-dark, .lp-price-pro, .pro-plan-featured, .toast, .avatar-wrap
+) {
+  --ink: #0b0b0b;
+  --paper: #ffffff;
+  --paper-2: #f2f2ee;
+  --grey: #6f6f6f;
+  --shadow-sm: 4px 4px 0 #0b0b0b;
+  --shadow-md: 6px 6px 0 #0b0b0b;
+}
+
+/* elementi su fondo Volt: testo e bordi sempre neri, per leggibilità */
+:root[data-theme="dark"] :is(
+  .brand-mark, .pill-green, .btn-primary, .outfit-swatch, .notice,
+  .empty-icon, .bulkbar, .status-btn.on.pill-green, .vc-toggle.on, .auth-avatar,
+  .cal-day.has, .hist-card.sel, .readiness-list li.done, .chip.chip-pro, .lp-final,
+  .pro-toggle button.on, .closet-check, .dropzone:hover, .dropzone.over, .pro-nudge-cta
+) {
+  --ink: #0b0b0b;
+  --paper: #ffffff;
+  --paper-2: #f2f2ee;
+  --grey: #4b4b47;
+  color: #0b0b0b;
+}
+
+/* elementi "selezionati" neri: nel tema scuro diventano chiari su scuro, quindi si usa il Volt */
+:root[data-theme="dark"] :is(.chip, .cat-chip.on, .cal-day.sel, .ap-chip.is-on, .lp-toggle button.is-on, .dz-remove, .drawer-photo-btn) {
+  --ink: #0b0b0b;
+  --paper: #ffffff;
+}
+
+:root[data-theme="dark"] :is(.cat-chip.on, .cal-day.sel, .ap-chip.is-on, .lp-toggle button.is-on) {
+  background: var(--volt);
+  color: #0b0b0b;
+  border-color: var(--volt);
+}
+
+/* il login ha uno sfondo nero dietro alla card */
+:root[data-theme="dark"] .login-wrap {
+  background: #000;
+}
+
+:root[data-theme="dark"] .input::placeholder {
+  color: #8a8a86;
+}
+
+:root[data-theme="dark"] img {
+  color-scheme: normal;
+}
+
+/* avatar 3D e demo nel tema scuro */
+:root[data-theme="dark"] .lp-demo-stage { background: #1b1b19; }
+:root[data-theme="dark"] .fa-overlay { background: rgba(27, 27, 25, .6); }
+:root[data-theme="dark"] .fa-toolbar { background: rgba(22, 22, 22, .88); }
+:root[data-theme="dark"] .fa-toolbar button:hover { background: rgba(255, 255, 255, .08); }
+:root[data-theme="dark"] :is(.fa-toolbar button.is-on, .fa-toolbar button[aria-pressed="true"]) { color: #0b0b0b; }
+:root[data-theme="dark"] .lp-final .lp-cta-main { color: var(--volt); }
+.login-switch { font-weight: 800; color: #505b3b; background: transparent; border: 0; cursor: pointer; }
+:root[data-theme="dark"] .login-switch { color: var(--volt); }
+:root[data-theme="dark"] .stat-card + .stat-card { border-color: rgba(255, 255, 255, .15); }

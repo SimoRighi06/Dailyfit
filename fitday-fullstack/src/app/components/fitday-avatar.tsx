@@ -11,6 +11,7 @@ import { loadHumanData } from "@/lib/avatar/human-data";
 import { HumanAvatar, type Outfit } from "@/lib/avatar/human-avatar";
 import { useI18n } from "@/lib/i18n";
 import "./fitday-avatar.css";
+import { useTheme } from "@/lib/theme";
 
 type View = "body" | "face";
 
@@ -157,7 +158,9 @@ function CameraRig({ view, height, controls }: { view: View; height: number; con
   return null;
 }
 
-export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, background = "#efeee9", onCapture }: FitdayAvatarProps) {
+export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, background, onCapture }: FitdayAvatarProps) {
+  const theme = useTheme();
+  const stage = background ?? (theme === "dark" ? "#1b1b19" : "#efeee9");
   const { t } = useI18n();
   const [view, setView] = useState<View>("body");
   const [rotate, setRotate] = useState(false);
@@ -209,7 +212,7 @@ export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, bac
         }}
         aria-label={t("stage.aria")}
       >
-        <color attach="background" args={[background]} />
+        <color attach="background" args={[stage]} />
         <StudioEnvironment />
         <hemisphereLight args={["#ffffff", "#b9b2a6", 0.35]} />
         <directionalLight
