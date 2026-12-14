@@ -6,6 +6,7 @@ import Image from "next/image";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES, type Garment, type GarmentCategory, type GarmentFit, type LaundryStatus } from "@/types/wardrobe";
 import { safeJson } from "@/lib/garment-utils";
 import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, statusTranslationKey, useI18n } from "@/lib/i18n";
+import { ProNudge } from "@/app/components/pro-nudge";
 
 export function GarmentForm({ onCreated, onNotify }: {
   onCreated: (garment: Garment) => void;
@@ -14,6 +15,7 @@ export function GarmentForm({ onCreated, onNotify }: {
   const { t } = useI18n();
   const [adding, setAdding] = useState(false);
   const [formError, setFormError] = useState("");
+  const [upsell, setUpsell] = useState(false);
   const [name, setName] = useState("");
   const [category, setCategory] = useState<GarmentCategory>("tshirt");
   const [brand, setBrand] = useState("");
@@ -80,8 +82,10 @@ export function GarmentForm({ onCreated, onNotify }: {
 
       const payload = await safeJson(response);
       if (!response.ok || !payload?.garment) {
+        setUpsell(payload?.upgrade === true);
         throw new Error(payload?.error ?? `Errore (${response.status})`);
       }
+      setUpsell(false);
 
       onCreated(payload.garment);
       setName("");
@@ -183,6 +187,7 @@ export function GarmentForm({ onCreated, onNotify }: {
             </div>
           </div>
           {formError && <div className="notice error" role="alert">{formError}</div>}
+          {upsell && <ProNudge reason="garments" />}
           <button className="btn btn-primary" type="submit" disabled={adding} style={{ justifySelf: "start" }}>
             {adding ? t("wardrobe.adding") : <><Plus size={15} /> {t("wardrobe.addButton")}</>}
           </button>

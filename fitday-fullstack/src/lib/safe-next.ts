@@ -6,3 +6,6 @@ export function safeNext(value: string | null | undefined): string {
 }
 
 export const loginHref = (next: string) => `/login?next=${encodeURIComponent(next)}`;
+
+/** Stessa pagina di accesso, ma aperta direttamente sulla registrazione (per i pulsanti "Inizia gratis"). */
+export const signupHref = (next: string) => `/login?mode=signup&next=${encodeURIComponent(next)}`;

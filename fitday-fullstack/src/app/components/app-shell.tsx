@@ -152,7 +152,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   );
 }
 
-export function SectionHeader({ title, note, action }: { title: string; note?: string; action?: ReactNode }) {
+export function SectionHeader({ title, note, action }: { title: ReactNode; note?: string; action?: ReactNode }) {
   return (
     <div className="section-head">
       <div>

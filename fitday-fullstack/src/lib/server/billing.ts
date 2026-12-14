@@ -32,6 +32,18 @@ export type SubscriptionRow = {
   cancel_at_period_end: boolean;
 };
 
+let warnedMissingGrants = false;
+function warnMissingGrants() {
+  if (warnedMissingGrants) return;
+  warnedMissingGrants = true;
+  console.warn("[billing] tabella public.admin_plan_grants assente: applica la migrazione supabase/migrations/20261203000400_admin_access.sql");
+}
+
+/** Errore "tabella inesistente" di PostgREST (schema cache) o di Postgres. */
+function isMissingTable(error: { code?: string; message?: string }) {
+  return error.code === "PGRST205" || error.code === "42P01" || /could not find the table/i.test(error.message ?? "");
+}
+
 /** Piano effettivo dell'utente (legge la propria riga grazie alla RLS). */
 export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null; grant: { expires_at: string | null } | null }> {
   const [{ data: subscriptionData, error: subscriptionError }, { data: grant, error: grantError }] = await Promise.all([
@@ -47,7 +59,10 @@ export async function getUserPlan(supabase: SupabaseClient, userId: string): Pro
       .maybeSingle(),
   ]);
   if (subscriptionError) throw subscriptionError;
-  if (grantError) throw grantError;
+  // La tabella dei grant amministrativi arriva con una migrazione a parte (20261203000400_admin_access):
+  // se nel database non c'è ancora, il piano si calcola solo dall'abbonamento invece di rispondere 500.
+  if (grantError && !isMissingTable(grantError)) throw grantError;
+  if (grantError) warnMissingGrants();
 
   const sub = (subscriptionData ?? null) as SubscriptionRow | null;
   const active = sub?.plan === "pro"

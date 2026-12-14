@@ -6,10 +6,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUpRight, Plus, RefreshCw, Shirt, Sparkles, UserRound } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
+import { FitdayAvatar } from "@/app/components/fitday-avatar-lazy";
+import { outfitFromGarments } from "@/lib/avatar/wear";
 import { categoryTranslationKey, localizeApiMessage, localizeMissingItems, useI18n } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";
 import { useSessionUser } from "@/lib/use-session";
-import { loginHref } from "@/lib/safe-next";
+import { signupHref } from "@/lib/safe-next";
+import { Landing, StartButtons } from "@/app/components/landing";
+import { ProNudge } from "@/app/components/pro-nudge";
 import { isOutfitReady, OutfitReadiness } from "@/app/components/outfit-readiness";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
@@ -28,6 +32,7 @@ export function DashboardClient() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [message, setMessage] = useState("");
+  const [upsell, setUpsell] = useState(false);
   const [garmentsLoaded, setGarmentsLoaded] = useState(false);
   const { user, ready } = useSessionUser();
   const signedOut = ready && !user;
@@ -90,6 +95,7 @@ export function DashboardClient() {
   async function generate() {
     setGenerating(true);
     setMessage("");
+    setUpsell(false);
     try {
       const response = await fetch("/api/outfits/generate", {
         method: "POST",
@@ -102,7 +108,10 @@ export function DashboardClient() {
         setMessage(t("dashboard.missing", { items: localizeMissingItems(payload.missing, t) }));
         return;
       }
-      if (response.status === 429) throw new Error(t("outfits.limit"));
+      if (response.status === 429) {
+        setUpsell(payload.upgrade === true);
+        throw new Error(t("outfits.limit"));
+      }
       if (!response.ok) throw new Error(payload.error ? localizeApiMessage(payload.error, t) : t("dashboard.generateError"));
       setOutfit(payload.outfit ?? null);
       setMessage(`${t("dashboard.updated")} ${payload.source === "ai" ? t("outfits.byAi") : t("outfits.byRules")}`);
@@ -128,29 +137,30 @@ export function DashboardClient() {
       shoes: hex(worn.find((g) => g.category === "shoes")),
     };
   }, [outfit]);
+  const wearToday = useMemo(() => outfitFromGarments(outfit?.items ?? []), [outfit]);
 
   return (
     <AppShell
       variant="home"
       title={t("dashboard.pageTitle")}
       eyebrow={`${weekday.charAt(0).toUpperCase() + weekday.slice(1)} · ${t("dashboard.eyebrow")}`}
-      action={<Link className="btn btn-primary" href="/wardrobe"><Plus size={14} /> {t("dashboard.addGarment")}</Link>}
+      action={signedOut
+        ? <Link className="btn btn-primary" href={signupHref("/wardrobe")}><Sparkles size={14} /> {t("landing.start")}</Link>
+        : <Link className="btn btn-primary" href="/wardrobe"><Plus size={14} /> {t("dashboard.addGarment")}</Link>}
     >
       <div className="dashboard-home">
         <section className="dashboard-hero" aria-labelledby="dashboard-hero-title">
           <div className="dashboard-hero-image" aria-hidden="true" />
           <div className="dashboard-hero-content">
-            <span className="dashboard-overline"><Sparkles size={13} /> {t("dashboard.lookToday")}</span>
+            <span className="dashboard-overline"><Sparkles size={13} /> {signedOut ? t("landing.overline") : t("dashboard.lookToday")}</span>
             <h2 id="dashboard-hero-title">
               {t("dashboard.heroTitleFirst")}
               <br />
               {t("dashboard.heroTitleSecond")}
             </h2>
-            <p>{t("dashboard.description")}</p>
+            <p>{signedOut ? t("landing.heroText") : t("dashboard.description")}</p>
             {signedOut ? (
-              <Link className="btn btn-primary dashboard-hero-cta" href={loginHref("/")}>
-                <Sparkles size={15} /> {t("dashboard.signInToGenerate")}
-              </Link>
+              <div className="lp-hero-ctas"><StartButtons dark /></div>
             ) : (
             <button className="btn btn-primary dashboard-hero-cta" onClick={generate} disabled={generating || !ready || needsOnboarding}>
               {generating ? <RefreshCw size={15} className="animate-spin" /> : <Sparkles size={15} />}
@@ -159,6 +169,7 @@ export function DashboardClient() {
             )}
             {needsOnboarding && <p className="dashboard-message">{t("dashboard.completeFirst")}</p>}
             {message && <p className="dashboard-message" role="status" aria-live="polite">{message}</p>}
+            {upsell && <ProNudge reason="looks" dark />}
           </div>
           <div className="dashboard-scroll-cue" aria-hidden="true">
             <ArrowDown size={16} />
@@ -167,6 +178,9 @@ export function DashboardClient() {
 
         {needsOnboarding && <OutfitReadiness garments={garments} />}
 
+        {/* Chi non ha un account vede la presentazione di FITDAY, non un'app vuota. */}
+        {!ready ? null : signedOut ? <Landing /> : <>
+
         <section id="today" className="dashboard-section dashboard-today" data-scroll-reveal aria-labelledby="dashboard-today-title">
           <div className="dashboard-section-heading">
             <span className="dashboard-section-index">01 · {t("dashboard.lookToday")}</span>
@@ -174,7 +188,11 @@ export function DashboardClient() {
           </div>
           <div className="dashboard-today-grid">
             <div className="dashboard-avatar">
-              <AvatarViewer key={avatar.modelUrl} height={390} modelUrl={avatar.modelUrl} avatar={avatar.config} dress={dress} />
+              {avatar.hasCustomModel ? (
+                <AvatarViewer key={avatar.modelUrl} height={390} modelUrl={avatar.modelUrl} avatar={avatar.config} dress={dress} />
+              ) : (
+                <FitdayAvatar height={390} config={avatar.config} outfit={wearToday} toolbar={false} />
+              )}
             </div>
             <div className="dashboard-today-copy">
               <span className="dashboard-overline dashboard-overline-dark"><Sparkles size={13} /> {t("dashboard.lookToday")}</span>
@@ -242,6 +260,7 @@ export function DashboardClient() {
             {t("dashboard.seeAll")} <ArrowUpRight size={14} />
           </Link>
         </section>
+        </>}
       </div>
     </AppShell>
   );

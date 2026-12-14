@@ -1,0 +1,8 @@
+fitday-human.dat — corpo parametrico dell'avatar FITDAY
+
+Contiene la base mesh e i target (morph) di MakeHuman, rilasciati con licenza
+Creative Commons CC0 1.0 Universal (pubblico dominio):
+https://github.com/makehumancommunity/makehuman  (LICENSE.ASSETS.md)
+
+Il file è generato da scripts/avatar/build_human.py. Nessuna attribuzione è richiesta;
+la manteniamo per trasparenza.

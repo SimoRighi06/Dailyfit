@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { AppShell } from "@/app/components/app-shell";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
-import { loginHref } from "@/lib/safe-next";
+import { loginHref, signupHref } from "@/lib/safe-next";
 import { useSessionUser } from "@/lib/use-session";
 
 /** Monta la pagina solo con una sessione attiva: chi non è loggato vede un invito chiaro, senza richieste che falliscono. */
@@ -32,7 +32,11 @@ export function RequireAuth({ titleKey, descriptionKey, children }: {
           <div className="empty-icon"><Lock size={20} aria-hidden="true" /></div>
           <h2 className="card-title">{t("gate.title")}</h2>
           <p className="small">{t(descriptionKey)}</p>
-          <Link className="btn btn-primary" href={loginHref(next)}>{t("gate.cta")}</Link>
+          <div className="auth-gate-actions">
+            <Link className="btn btn-primary" href={signupHref(next)}>{t("gate.signup")}</Link>
+            <Link className="btn btn-quiet" href={loginHref(next)}>{t("gate.signin")}</Link>
+          </div>
+          <p className="small muted">{t("gate.free")}</p>
         </section>
       )}
     </AppShell>

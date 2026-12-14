@@ -662,6 +662,18 @@ const TINT_SWATCHES = ["#d8ff00", "#ff4fa3", "#4f7cff", "#ffb347", "#ff5e5e", "#
 
 const URL_RE = /^(https?:\/\/.+\.(glb|gltf)(\?.*)?|blob:.+)$/i;
 
+/** Per il GLB personale la statura e il peso diventano moltiplicatori di scala (come nel vecchio editor). */
+function legacyHeight(a?: AvatarConfig) {
+  if (!a) return 1;
+  const base = a.sex === "female" ? 165 : 178;
+  return Math.min(1.12, Math.max(0.88, a.heightCm / base));
+}
+function legacyBuild(a?: AvatarConfig) {
+  if (!a) return 1;
+  const base = a.sex === "female" ? 60 : 75;
+  return Math.min(1.18, Math.max(0.88, Math.sqrt(a.weightKg / base / (legacyHeight(a) ** 2))));
+}
+
 /* ------------------------------------------------------------------ */
 /*  Viewer                                                             */
 /* ------------------------------------------------------------------ */
@@ -697,7 +709,16 @@ export function AvatarViewer({
   modelUrl?: string | null;
 }) {
   const dress = useMemo<DressColors | undefined>(
-    () => (avatar ? { ...dressProp, skin: avatar.skin, hair: avatar.hairColor, hairVisible: avatar.hairVisible } : dressProp),
+    () =>
+      avatar
+        ? {
+            ...dressProp,
+            // Modello GLB personale: si mantengono i colori del file se l'utente non li ha mai cambiati.
+            skin: avatar.keepModelColors ? null : avatar.skin,
+            hair: avatar.keepModelColors ? null : avatar.hairColor,
+            hairVisible: avatar.hairStyle !== "bald",
+          }
+        : dressProp,
     [dressProp, avatar],
   );
   const [rotate, setRotate] = useState(DEFAULTS.rotate);
@@ -911,8 +932,8 @@ export function AvatarViewer({
                     wire={wire}
                     tint={tint}
                     tintStrength={tintStrength}
-                    bodyWidth={bodyWidth * (avatar?.build ?? 1)}
-                    bodyHeight={bodyHeight * (avatar?.height ?? 1)}
+                    bodyWidth={bodyWidth * legacyBuild(avatar)}
+                    bodyHeight={bodyHeight * legacyHeight(avatar)}
                     dress={dress}
                     onReady={onReady}
                   />
@@ -1288,4 +1309,4 @@ export function AvatarViewer({
   );
 }
 
-export default AvatarViewer;
+export default AvatarViewer;

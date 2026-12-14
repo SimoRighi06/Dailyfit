@@ -4,6 +4,10 @@ import Link from "next/link";
 import { RefreshCw, Sparkles, CalendarDays, Shirt, CheckCircle2, WashingMachine, Trash2, History, X } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
+import { FitdayAvatar } from "@/app/components/fitday-avatar-lazy";
+import { outfitFromGarments } from "@/lib/avatar/wear";
+import { useAvatar } from "@/lib/use-avatar";
+import { ProNudge } from "@/app/components/pro-nudge";
 import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, localizeMissingItems, statusTranslationKey, useI18n } from "@/lib/i18n";
 import { categoryInitials, colorHex, garmentImageUrl, LAUNDRY_META, safeJson } from "@/lib/garment-utils";
 import type { Garment, Outfit } from "@/types/wardrobe";
@@ -12,6 +16,7 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(
 
 export function OutfitsClient() {
   const { language, t } = useI18n();
+  const avatarCtl = useAvatar();
   const L = (it: string, en: string, de: string) => language === "it" ? it : language === "de" ? de : en;
   const [outfit, setOutfit] = useState<Outfit | null>(null);
   const [hist, setHist] = useState<Outfit[]>([]);
@@ -20,6 +25,7 @@ export function OutfitsClient() {
   const [generating, setGenerating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [upsell, setUpsell] = useState(false);
   const [selDate, setSelDate] = useState<string | null>(null);
   const [toast, setToast] = useState<{ msg: string; undo?: () => void } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -51,12 +57,12 @@ export function OutfitsClient() {
   useEffect(() => { void load(); void loadHist(); }, [load, loadHist]);
 
   async function generate() {
-    setGenerating(true); setMessage("");
+    setGenerating(true); setMessage(""); setUpsell(false);
     try {
       const res = await fetch("/api/outfits/generate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ date: today(), language }) });
       const p = await safeJson(res);
       if (p?.missing?.length) setMessage(t("outfits.missing", { items: localizeMissingItems(p.missing, t) }));
-      else if (res.status === 429) setMessage(t("outfits.limit"));
+      else if (res.status === 429) { setMessage(t("outfits.limit")); setUpsell(p?.upgrade === true); }
       else if (!res.ok) setMessage(p?.error ? localizeApiMessage(p.error, t) : t("outfits.generateError"));
       else {
         setOutfit(p?.outfit ?? null);
@@ -128,6 +134,7 @@ export function OutfitsClient() {
   }
 
   const items = (outfit?.items ?? []) as Garment[];
+  const wear = useMemo(() => outfitFromGarments(outfit?.items ?? []), [outfit]);
   const top = items.find(g => ["tshirt", "hoodie", "crewneck"].includes(g.category));
   const bottom = items.find(g => ["jeans", "trousers"].includes(g.category));
   const shoes = items.find(g => g.category === "shoes");
@@ -145,9 +152,14 @@ export function OutfitsClient() {
             <p>{language === "it" && outfit?.rationale ? outfit.rationale : t("outfits.description")}</p>
             <button className="btn btn-primary" style={{ marginTop: 17 }} onClick={generate} disabled={generating}>{generating ? t("outfits.generating") : t("outfits.regenerate")} <RefreshCw size={13} /></button>
             {message && <p className="small muted" style={{ marginTop: 12 }} role="status">{message}</p>}
+            {upsell && <ProNudge reason="looks" />}
           </div>
           <div className="hero-stage">
-            <AvatarViewer height={380} topColor={colorHex(top?.color_hex ?? top?.color)} bottomColor={colorHex(bottom?.color_hex ?? bottom?.color)} shoeColor={colorHex(shoes?.color_hex ?? shoes?.color)} topPhoto={garmentImageUrl(top)} bottomPhoto={garmentImageUrl(bottom)} shoePhoto={garmentImageUrl(shoes)} />
+            {avatarCtl.avatar.hasCustomModel ? (
+              <AvatarViewer key={avatarCtl.avatar.modelUrl} height={380} modelUrl={avatarCtl.avatar.modelUrl} avatar={avatarCtl.avatar.config} topColor={colorHex(top?.color_hex ?? top?.color)} bottomColor={colorHex(bottom?.color_hex ?? bottom?.color)} shoeColor={colorHex(shoes?.color_hex ?? shoes?.color)} topPhoto={garmentImageUrl(top)} bottomPhoto={garmentImageUrl(bottom)} shoePhoto={garmentImageUrl(shoes)} />
+            ) : (
+              <FitdayAvatar height={380} config={avatarCtl.avatar.config} outfit={wear} toolbar={false} />
+            )}
           </div>
         </section>
 

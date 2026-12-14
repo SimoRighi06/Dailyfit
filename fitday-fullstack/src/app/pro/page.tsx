@@ -2,11 +2,11 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Check, Crown } from "lucide-react";
+import { Check, Crown, ShieldCheck } from "lucide-react";
 import { AppShell } from "@/app/components/app-shell";
 import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, type BillingInterval } from "@/lib/plans";
 import { localizeApiMessage, useI18n } from "@/lib/i18n";
-import { loginHref } from "@/lib/safe-next";
+import { loginHref, signupHref } from "@/lib/safe-next";
 import "./pro.css";
 
 type Status = {
@@ -106,6 +106,8 @@ function ProContent() {
         </section>
       )}
 
+      {!isPro && <p className="pro-lead">{t("pro.lead")}</p>}
+
       <div className="pro-plans">
         <section className="card card-pad pro-plan">
           <h2>{t("pro.free")}</h2>
@@ -125,10 +127,14 @@ function ProContent() {
           </div>
           <div className="pro-price">{price.amount}<small>{t(price.periodKey)}</small></div>
           {"noteKey" in price && <div className="pro-note">{t(price.noteKey)}</div>}
+          <p className="pro-plus">{t("pro.f.everythingFree")}</p>
           <ul>{PRO_FEATURES.map((f) => <li key={f}><Check size={14} /> {t(f)}</li>)}</ul>
 
           {signedOut ? (
-            <Link className="btn btn-primary pro-cta" href={loginHref("/pro")}>{t("pro.signIn")}</Link>
+            <>
+              <Link className="btn btn-primary pro-cta" href={signupHref("/pro")}>{t("pro.startFree")}</Link>
+              <div className="small pro-fine">{t("pro.startFreeNote")} <Link href={loginHref("/pro")}>{t("pro.haveAccount")}</Link></div>
+            </>
           ) : isPro ? (
             status?.hasCustomer ? (
               <button type="button" className="btn btn-primary pro-cta" disabled={busy} onClick={() => go("portal")}>
@@ -143,9 +149,23 @@ function ProContent() {
             </button>
           )}
           {error && <div className="small pro-error" role="alert">{error}</div>}
-          <div className="small pro-fine">{t("pro.secure")}</div>
+          <ul className="pro-perks">
+            {(["pro.perks1", "pro.perks2", "pro.perks3"] as const).map((k) => (
+              <li key={k}><ShieldCheck size={13} aria-hidden="true" /> {t(k)}</li>
+            ))}
+          </ul>
         </section>
       </div>
+
+      <section className="card card-pad pro-faq" aria-labelledby="pro-faq-title">
+        <h2 id="pro-faq-title">{t("pro.faqTitle")}</h2>
+        {([["pro.q1", "pro.a1"], ["pro.q2", "pro.a2"], ["pro.q3", "pro.a3"]] as const).map(([q, a]) => (
+          <details key={q}>
+            <summary>{t(q)}</summary>
+            <p>{t(a)}</p>
+          </details>
+        ))}
+      </section>
     </div>
   );
 }

@@ -258,3 +258,98 @@
     position: static;
   }
 }
+
+/* ---- Avatar parametrico (dicembre 2026) ---- */
+.avatar-stage {
+  position: sticky;
+  top: 12px;
+  overflow: hidden;
+}
+
+.ap-fieldset {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 14px 0 0;
+  border: 0;
+  border-top: 2px solid var(--ink);
+  min-width: 0;
+}
+
+.ap-legend {
+  padding: 0 8px 0 0;
+  font-family: var(--ff-display, inherit);
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: .02em;
+  text-transform: uppercase;
+}
+
+.ap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  cursor: pointer;
+}
+
+.ap-toggle svg { transition: transform .15s ease; }
+
+.ap-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ap-chip {
+  min-height: 34px;
+  padding: 0 12px;
+  border: 2px solid var(--ink);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ap-chip:hover { background: rgba(0, 0, 0, .05); }
+.ap-chip.is-on { background: var(--ink); color: #fff; box-shadow: 3px 3px 0 var(--volt); }
+.ap-chip:focus-visible,
+.ap-swatch:focus-visible,
+.ap-toggle:focus-visible { outline: 3px solid var(--volt); outline-offset: 2px; }
+
+.ap-group input[type="range"] {
+  width: 100%;
+  accent-color: var(--ink);
+  min-height: 28px;
+}
+
+.ap-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border: 2px dashed var(--ink);
+}
+
+.ai-card { display: grid; gap: 12px; }
+.ai-result {
+  display: grid;
+  gap: 8px;
+}
+.ai-result img {
+  width: 100%;
+  height: auto;
+  border: 2px solid var(--ink);
+  background: #eee;
+}
+
+@media (max-width: 900px) {
+  .avatar-stage { position: relative; top: 0; }
+}

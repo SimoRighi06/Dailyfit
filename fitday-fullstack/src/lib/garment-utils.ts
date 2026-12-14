@@ -40,6 +40,8 @@ export type ApiJsonPayload = {
   error?: string;
   missing?: string[];
   source?: "ai" | "rules";
+  /** true quando il limite raggiunto si supera passando a Pro. */
+  upgrade?: boolean;
 };
 
 export async function safeJson(res: Response): Promise<ApiJsonPayload | null> {

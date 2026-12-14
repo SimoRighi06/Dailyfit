@@ -2758,3 +2758,41 @@ svg {
 .link-button { background: transparent; border: 0; padding: 0; text-decoration: underline; cursor: pointer; justify-self: start; }
 .dropzone:focus-within { outline: 3px solid var(--ink); outline-offset: 3px; }
 a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible { outline: 3px solid #2f6bff; outline-offset: 2px; }
+
+/* ---- Invito a Pro nei momenti di limite (dicembre 2026) ---- */
+.pro-nudge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 4px 4px 0 var(--volt);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.pro-nudge > span { flex: 1 1 220px; }
+.pro-nudge .btn { min-height: 38px; }
+.pro-nudge-dark { max-width: 560px; }
+
+.auth-gate-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+
+/* Su schermi stretti il testo "Mostra password" copriva il segnaposto: resta solo l'icona (l'etichetta resta per i lettori di schermo). */
+@media (max-width: 480px) {
+  .password-input-control .input { padding-right: 44px; }
+
+  .password-visibility-toggle span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+}
+
+.chip.chip-pro { position: static; display: inline-block; vertical-align: middle; margin-left: 6px; background: var(--volt); color: var(--ink); }

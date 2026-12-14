@@ -20,6 +20,8 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Le risposte delle API contengono dati personali e URL firmati: mai in cache condivise.
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      // Corpo dell'avatar (2,7 MB): l'URL ha una versione (?v=), quindi può restare in cache a lungo.
+      { source: "/avatar/fitday-human.dat", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

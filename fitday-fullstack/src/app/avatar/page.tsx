@@ -1,9 +1,12 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Check, Save, Shuffle } from "lucide-react";
+import { ArrowUpRight, Check, Download, Save, Shuffle, Sparkles } from "lucide-react";
 import { AppShell, SectionHeader } from "@/app/components/app-shell";
 import { AvatarViewer } from "@/app/components/avatar-viewer-lazy";
+import { FitdayAvatar } from "@/app/components/fitday-avatar-lazy";
+import { outfitFromGarments } from "@/lib/avatar/wear";
+import { ProNudge } from "@/app/components/pro-nudge";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
 import { localizeApiMessage, statusTranslationKey, useI18n, type TranslationKey } from "@/lib/i18n";
 import { useAvatar } from "@/lib/use-avatar";
@@ -13,14 +16,17 @@ import type { Garment, Outfit } from "@/types/wardrobe";
 import { RequireAuth } from "@/app/components/require-auth";
 import "./avatar-page.css";
 
-type Slot = "top" | "bottom" | "shoes";
+type Slot = "top" | "bottom" | "shoes" | "socks";
 type Selection = Record<Slot, string | null>;
 
 const SLOTS: { key: Slot; label: TranslationKey; match: (g: Garment) => boolean }[] = [
   { key: "top", label: "slot.top", match: (g) => TOP_CATEGORIES.includes(g.category) },
   { key: "bottom", label: "slot.bottom", match: (g) => BOTTOM_CATEGORIES.includes(g.category) },
   { key: "shoes", label: "slot.shoes", match: (g) => g.category === "shoes" },
+  { key: "socks", label: "slot.socks", match: (g) => g.category === "socks" },
 ];
+/** Le calze sono facoltative: per salvare il look bastano sopra, sotto e scarpe. */
+const REQUIRED: Slot[] = ["top", "bottom", "shoes"];
 
 const today = () => {
   const d = new Date();
@@ -35,6 +41,7 @@ function selectionFromOutfit(outfit: Outfit | null): Selection {
     top: items.find((g) => TOP_CATEGORIES.includes(g.category))?.id ?? null,
     bottom: items.find((g) => BOTTOM_CATEGORIES.includes(g.category))?.id ?? null,
     shoes: items.find((g) => g.category === "shoes")?.id ?? null,
+    socks: items.find((g) => g.category === "socks")?.id ?? null,
   };
 }
 
@@ -51,7 +58,7 @@ function AvatarStudio() {
   const avatarCtl = useAvatar();
   const { avatar } = avatarCtl;
   const [garments, setGarments] = useState<Garment[]>([]);
-  const [selected, setSelected] = useState<Selection>({ top: null, bottom: null, shoes: null });
+  const [selected, setSelected] = useState<Selection>({ top: null, bottom: null, shoes: null, socks: null });
   const [savedSelection, setSavedSelection] = useState<Selection | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -79,16 +86,51 @@ function AvatarStudio() {
 
   const worn = useMemo(() => {
     const byId = new Map(garments.map((g) => [g.id, g]));
-    return { top: byId.get(selected.top ?? ""), bottom: byId.get(selected.bottom ?? ""), shoes: byId.get(selected.shoes ?? "") };
+    return {
+      top: byId.get(selected.top ?? ""),
+      bottom: byId.get(selected.bottom ?? ""),
+      shoes: byId.get(selected.shoes ?? ""),
+      socks: byId.get(selected.socks ?? ""),
+    };
   }, [garments, selected]);
+  const wear = useMemo(() => outfitFromGarments([worn.top, worn.bottom, worn.shoes, worn.socks]), [worn]);
   const dress = useMemo(
     () => ({ top: garmentColor(worn.top), bottom: garmentColor(worn.bottom), shoes: garmentColor(worn.shoes) }),
     [worn],
   );
   const { top: topHex, bottom: bottomHex, shoes: shoesHex } = dress;
 
+  const [capture, setCaptureFn] = useState<(() => string | null) | null>(null);
+  const setCapture = useCallback((fn: () => string | null) => setCaptureFn(() => fn), []);
+  const [photo, setPhoto] = useState<{ url: string; status: "idle" | "working" | "done" | "error" | "pro"; message?: string }>({ url: "", status: "idle" });
+
+  async function realisticPhoto() {
+    const ids = SLOTS.map(({ key }) => selected[key]).filter((id): id is string => Boolean(id));
+    if (!ids.length) { setPhoto({ url: "", status: "error", message: t("ai.needPieces") }); return; }
+    const image = capture?.();
+    if (!image) return;
+    setPhoto({ url: "", status: "working" });
+    try {
+      const res = await fetch("/api/avatar/render", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ image, garment_ids: ids, config: avatar.config }),
+      });
+      const p = (await res.json().catch(() => null)) as { image?: string; error?: string; code?: string } | null;
+      if (p?.code === "pro_required") { setPhoto({ url: "", status: "pro" }); return; }
+      if (!res.ok || !p?.image) {
+        const key = p?.code === "not_configured" ? "ai.unavailable" : p?.code === "limit" ? "ai.limit" : "ai.failed";
+        setPhoto({ url: "", status: "error", message: t(key) });
+        return;
+      }
+      setPhoto({ url: p.image, status: "done" });
+    } catch {
+      setPhoto({ url: "", status: "error", message: t("ai.failed") });
+    }
+  }
+
   const dirty = !savedSelection || SLOTS.some(({ key }) => savedSelection[key] !== selected[key]);
-  const complete = SLOTS.every(({ key }) => selected[key]);
+  const complete = REQUIRED.every((key) => selected[key]);
 
   function toggle(slot: Slot, id: string) {
     setSelected((s) => ({ ...s, [slot]: s[slot] === id ? null : id }));
@@ -97,7 +139,7 @@ function AvatarStudio() {
 
   function shuffle() {
     const next = { ...selected };
-    for (const { key, match } of SLOTS) {
+    for (const { key, match } of SLOTS.filter((s) => REQUIRED.includes(s.key))) {
       const pool = garments.filter((g) => match(g) && g.laundry_status === "clean");
       if (pool.length) next[key] = pool[Math.floor(Math.random() * pool.length)].id;
     }
@@ -140,7 +182,7 @@ function AvatarStudio() {
         <section className="card avatar-stage" style={{ boxShadow: "var(--shadow-lg)" }}>
           {avatarCtl.loading ? (
             <div className="loading" style={{ padding: 24 }}>{t("avatar.preparing")}</div>
-          ) : (
+          ) : avatar.hasCustomModel ? (
             <AvatarViewer
               key={avatar.modelUrl}
               height={560}
@@ -154,6 +196,8 @@ function AvatarStudio() {
               bottomPhoto={garmentImageUrl(worn.bottom)}
               shoePhoto={garmentImageUrl(worn.shoes)}
             />
+          ) : (
+            <FitdayAvatar height="min(78vh, 680px)" config={avatar.config} outfit={wear} onCapture={setCapture} />
           )}
         </section>
 
@@ -225,6 +269,31 @@ function AvatarStudio() {
             </div>
           )}
         </section>
+
+        {!avatar.hasCustomModel && (
+          <section className="card card-pad ai-card">
+            <SectionHeader title={<>{t("ai.title")} <span className="chip chip-pro">{t("ai.proBadge")}</span></>} note={t("ai.note")} />
+            <div className="closet-actions" style={{ borderTop: 0, paddingTop: 0 }}>
+              <button type="button" className="btn btn-primary" onClick={realisticPhoto} disabled={photo.status === "working" || !capture}>
+                <Sparkles size={13} /> {photo.status === "working" ? t("ai.generating") : t("ai.generate")}
+              </button>
+              {photo.status === "error" && <span className="small" role="alert">{photo.message}</span>}
+            </div>
+            {photo.status === "pro" && <ProNudge reason="photo" />}
+            {photo.status === "done" && (
+              <div className="ai-result">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={photo.url} alt={t("ai.title")} />
+                <div className="closet-actions" style={{ borderTop: 0, paddingTop: 0 }}>
+                  <a className="btn btn-quiet" href={photo.url} download={`fitday-look-${today()}.png`}>
+                    <Download size={13} /> {t("ai.download")}
+                  </a>
+                  <span className="small">{t("ai.disclaimer")}</span>
+                </div>
+              </div>
+            )}
+          </section>
+        )}
         </div>
       </div>
     </AppShell>

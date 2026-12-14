@@ -7,9 +7,20 @@ const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--ff-display
 const grotesk = Space_Grotesk({ subsets: ["latin"], variable: "--ff-body" });
 const mono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: "--ff-mono" });
 
+const description = "Carica i tuoi vestiti, crea il tuo avatar 3D e ricevi ogni giorno un look con i capi che hai già. Gratis, senza carta.";
+
 export const metadata: Metadata = {
   title: "FITDAY — Il tuo guardaroba digitale",
-  description: "Il tuo guardaroba digitale e il tuo personal stylist AI.",
+  description,
+  applicationName: "FITDAY",
+  openGraph: {
+    type: "website",
+    siteName: "FITDAY",
+    title: "FITDAY — Un look ogni giorno con quello che hai già",
+    description,
+    locale: "it_IT",
+  },
+  twitter: { card: "summary", title: "FITDAY — Un look ogni giorno con quello che hai già", description },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
@@ -18,4 +29,4 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       <body><LanguageProvider>{children}</LanguageProvider></body>
     </html>
   );
-}
+}

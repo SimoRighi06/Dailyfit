@@ -1,0 +1,277 @@
+/* ---- Presentazione per chi non ha ancora un account (home da disconnessi) ---- */
+.lp {
+  display: grid;
+}
+
+.lp-section {
+  display: grid;
+  gap: 18px;
+  padding: clamp(48px, 7vw, 96px) clamp(18px, 6vw, 96px);
+  border-bottom: 2px solid var(--ink);
+  background: var(--paper-2);
+}
+
+.lp-index {
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--grey);
+}
+
+.lp-title {
+  max-width: 18ch;
+  margin: 0;
+  font-family: var(--ff-display);
+  font-size: clamp(34px, 5vw, 64px);
+  font-weight: 400;
+  line-height: .95;
+  text-transform: uppercase;
+}
+
+.lp-lead {
+  max-width: 46ch;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* Pulsanti */
+.lp-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.lp-cta-main {
+  min-height: 50px;
+  padding: 0 22px;
+}
+
+.lp-cta-ghost,
+.lp-cta-ghost-dark {
+  min-height: 50px;
+  padding: 0 18px;
+  background: transparent;
+}
+
+.lp-cta-ghost { color: var(--ink); border-color: var(--ink); }
+.lp-cta-ghost-dark { color: var(--paper); border-color: var(--paper); }
+.lp-cta-ghost:hover { background: rgba(0, 0, 0, .06); }
+.lp-cta-ghost-dark:hover { background: rgba(255, 255, 255, .1); }
+
+.lp-trust {
+  flex-basis: 100%;
+  margin: 2px 0 0;
+  font-family: var(--ff-mono);
+  font-size: 11px;
+  letter-spacing: .06em;
+  color: var(--grey);
+}
+
+.lp-trust-dark { color: rgba(255, 255, 255, .75); }
+
+/* Come funziona */
+.lp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lp-step {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 22px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-sm);
+}
+
+.lp-step-n {
+  font-family: var(--ff-display);
+  font-size: 40px;
+  line-height: 1;
+  color: var(--ink);
+  -webkit-text-stroke: 0;
+}
+
+.lp-step h3,
+.lp-why h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.lp-step p,
+.lp-why p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* Demo avatar */
+.lp-demo {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(20px, 4vw, 56px);
+}
+
+.lp-demo-copy {
+  display: grid;
+  gap: 16px;
+  align-content: center;
+}
+
+.lp-demo-stage {
+  border: 2px solid var(--ink);
+  background: #efeee9;
+  box-shadow: var(--shadow-lg);
+  min-width: 0;
+}
+
+.lp-toggle {
+  display: inline-flex;
+  width: max-content;
+  border: 2px solid var(--ink);
+}
+
+.lp-toggle button {
+  min-height: 40px;
+  padding: 0 18px;
+  border: 0;
+  background: transparent;
+  font-family: var(--ff-mono);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.lp-toggle button.is-on { background: var(--ink); color: var(--paper); }
+.lp-toggle button:focus-visible,
+.lp-faq summary:focus-visible { outline: 3px solid var(--volt); outline-offset: 2px; }
+
+/* Perché */
+.lp-dark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.lp-dark .lp-index { color: rgba(255, 255, 255, .6); }
+
+.lp-why {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid rgba(255, 255, 255, .25);
+}
+
+.lp-why li {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 22px 20px 6px 0;
+}
+
+.lp-why svg { color: var(--volt); }
+.lp-why p { color: rgba(255, 255, 255, .8); }
+
+/* Prezzi */
+.lp-prices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.lp-price {
+  display: grid;
+  gap: 8px;
+  padding: 22px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+}
+
+.lp-price strong {
+  font-family: var(--ff-display);
+  font-size: 26px;
+  font-weight: 400;
+  text-transform: uppercase;
+}
+
+.lp-price p { margin: 0; line-height: 1.6; }
+
+.lp-price-pro {
+  background: var(--ink);
+  color: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+.lp-section > .btn { width: max-content; }
+
+/* Domande */
+.lp-faq {
+  display: grid;
+  border-top: 2px solid var(--ink);
+  max-width: 820px;
+}
+
+.lp-faq details { border-bottom: 2px solid var(--ink); }
+
+.lp-faq summary {
+  padding: 16px 0;
+  font-weight: 800;
+  font-size: 16px;
+  cursor: pointer;
+  list-style-position: inside;
+}
+
+.lp-faq p {
+  margin: 0 0 16px;
+  max-width: 62ch;
+  line-height: 1.6;
+}
+
+/* Chiusura */
+.lp-final {
+  background: var(--volt);
+  justify-items: start;
+}
+
+.lp-final .lp-cta-main {
+  background: var(--ink);
+  color: var(--volt);
+  border-color: var(--ink);
+}
+
+.lp-final .lp-cta-ghost-dark { color: var(--ink); border-color: var(--ink); }
+.lp-final .lp-trust-dark { color: var(--ink); }
+
+/* Hero (home disconnessa) */
+.lp-hero-ctas { margin-top: 24px; }
+.lp-hero-ctas .lp-cta-ghost-dark { color: var(--paper); border-color: var(--paper); }
+
+@media (max-width: 960px) {
+  .lp-steps,
+  .lp-prices { grid-template-columns: minmax(0, 1fr); }
+  .lp-why { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lp-demo { grid-template-columns: minmax(0, 1fr); }
+  .lp-demo-stage { order: -1; }
+}
+
+@media (max-width: 520px) {
+  .lp-why { grid-template-columns: minmax(0, 1fr); }
+  .lp-ctas .btn { flex: 1 1 100%; justify-content: center; }
+  .lp-toggle { width: 100%; }
+  .lp-toggle button { flex: 1; }
+}

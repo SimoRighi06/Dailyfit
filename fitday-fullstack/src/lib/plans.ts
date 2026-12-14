@@ -14,6 +14,7 @@ export const PRO_PRICES = {
 
 export type BillingInterval = keyof typeof PRO_PRICES;
 
-export const PRO_FEATURES = ["pro.f.unlimited", "pro.f.ai", "pro.f.fifty", "pro.f.soon"] as const;
+/** Cosa aggiunge Pro rispetto al piano gratuito (la UI premette "Tutto il piano gratuito, più:"). */
+export const PRO_FEATURES = ["pro.f.unlimited", "pro.f.ai", "pro.f.regen", "pro.f.photo"] as const;
 
-export const FREE_FEATURES = ["pro.f.tenPerCategory", "pro.f.one", "pro.f.avatar"] as const;
+export const FREE_FEATURES = ["pro.f.tenPerCategory", "pro.f.oneClean", "pro.f.avatarPhotos"] as const;
