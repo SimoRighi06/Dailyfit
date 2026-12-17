@@ -1,8 +1,9 @@
-fitday-human.dat — corpo parametrico dell'avatar FITDAY
+male.glb e female.glb — corpi parametrici dell avatar FITDAY
 
-Contiene la base mesh e i target (morph) di MakeHuman, rilasciati con licenza
+Derivano dalla base mesh e dai target (morph) di MakeHuman, rilasciati con licenza
 Creative Commons CC0 1.0 Universal (pubblico dominio):
 https://github.com/makehumancommunity/makehuman  (LICENSE.ASSETS.md)
 
-Il file è generato da scripts/avatar/build_human.py. Nessuna attribuzione è richiesta;
+I modelli sono stati costruiti e rifiniti in Blender (shape key per peso, muscoli, altezza, seno e viso;
+capelli e biancheria di base ricavati dalla stessa mesh). Nessuna attribuzione è richiesta;
 la manteniamo per trasparenza.

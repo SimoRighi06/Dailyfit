@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Camera, Lock, MonitorSmartphone, Shirt, Sparkles, UserRound, WashingMachine } from "lucide-react";
 import { FitdayAvatar } from "@/app/components/fitday-avatar-lazy";
 import { DEFAULT_AVATAR_CONFIG, SEX_DEFAULTS, type AvatarSex } from "@/lib/avatar-config";
-import type { Outfit } from "@/lib/avatar/human-avatar";
+import type { Outfit } from "@/lib/avatar/outfit-types";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { loginHref, signupHref } from "@/lib/safe-next";
 import "./landing.css";

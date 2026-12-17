@@ -1,6 +1,6 @@
 import { colorHex, garmentImageUrl } from "@/lib/garment-utils";
 import type { Garment } from "@/types/wardrobe";
-import type { Outfit, WearableGarment, WearSlot } from "./human-avatar";
+import type { Outfit, WearableGarment, WearSlot } from "./outfit-types";
 
 const SLOT_OF: Record<string, WearSlot> = {
   tshirt: "top",

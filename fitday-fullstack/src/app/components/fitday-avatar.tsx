@@ -7,8 +7,8 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Camera, Pause, Play, ScanFace, UserRound } from "lucide-react";
 import type { AvatarConfig } from "@/lib/avatar-config";
-import { loadHumanData } from "@/lib/avatar/human-data";
-import { HumanAvatar, type Outfit } from "@/lib/avatar/human-avatar";
+import { GlbHuman } from "@/lib/avatar/glb-human";
+import type { Outfit } from "@/lib/avatar/outfit-types";
 import { useI18n } from "@/lib/i18n";
 import "./fitday-avatar.css";
 import { useTheme } from "@/lib/theme";
@@ -41,7 +41,7 @@ function installEnvironment(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
   };
 }
 
-function sway(avatar: HumanAvatar, t: number) {
+function sway(avatar: GlbHuman, t: number) {
   avatar.root.rotation.y = Math.sin(t * 0.35) * 0.035;
 }
 
@@ -90,22 +90,25 @@ function Human({
 }: {
   config: AvatarConfig;
   outfit?: Outfit;
-  onAvatar: (a: HumanAvatar) => void;
+  onAvatar: (a: GlbHuman) => void;
   onError: (message: string) => void;
 }) {
-  const [avatar, setAvatar] = useState<HumanAvatar | null>(null);
+  const [avatar, setAvatar] = useState<GlbHuman | null>(null);
   const invalidate = useThree((s) => s.invalidate);
   const pendingConfig = useRef<AvatarConfig | null>(config);
   const appliedConfig = useRef<AvatarConfig | null>(null);
 
   useEffect(() => {
-    const state: { alive: boolean; avatar: HumanAvatar | null } = { alive: true, avatar: null };
-    loadHumanData()
-      .then((data) => {
+    const state: { alive: boolean; avatar: GlbHuman | null } = { alive: true, avatar: null };
+    const created = new GlbHuman();
+    created.onChange = () => invalidate();
+    state.avatar = created;
+    if (pendingConfig.current) created.setConfig(pendingConfig.current);
+    appliedConfig.current = pendingConfig.current;
+    created
+      .ready()
+      .then(() => {
         if (!state.alive) return;
-        const created = new HumanAvatar(data);
-        created.onChange = () => invalidate();
-        state.avatar = created;
         setAvatar(created);
       })
       .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
@@ -119,9 +122,7 @@ function Human({
   useEffect(() => { pendingConfig.current = config; }, [config]);
 
   useEffect(() => {
-    if (!avatar || !pendingConfig.current) return;
-    avatar.setConfig(pendingConfig.current);
-    appliedConfig.current = pendingConfig.current;
+    if (!avatar) return;
     onAvatar(avatar);
   }, [avatar, onAvatar]);
 
