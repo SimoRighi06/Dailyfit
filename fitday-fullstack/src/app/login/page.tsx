@@ -9,6 +9,16 @@ import { safeNext } from "@/lib/safe-next";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
 
+/** true se i posti della beta sono finiti. Se il controllo non riesce si lascia provare: decide comunque il database. */
+async function signupsClosed() {
+  try {
+    const { data, error } = await createClient().rpc("beta_signups_open");
+    return !error && data === false;
+  } catch {
+    return false;
+  }
+}
+
 export default function LoginPage() {
   const { t } = useI18n();
   const router = useRouter();
@@ -20,11 +30,21 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [betaClosed, setBetaClosed] = useState(false);
+  const signupClosed = mode === "signup" && betaClosed;
 
   // "Inizia gratis" porta qui con ?mode=signup: si apre direttamente la registrazione.
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup"); // eslint-disable-line react-hooks/set-state-in-effect
   }, []);
+
+  // I posti della beta sono limitati nel database: finiti quelli, al posto del modulo c'è l'avviso.
+  useEffect(() => {
+    if (mode !== "signup") return;
+    let active = true;
+    void signupsClosed().then((closed) => { if (active) setBetaClosed(closed); });
+    return () => { active = false; };
+  }, [mode]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setLoading(true); setError(""); setMessage("");
@@ -37,7 +57,11 @@ export default function LoginPage() {
         setMessage(t("login.resetSent"));
       } else if (mode === "signup") {
         const { data, error: authError } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/` } });
-        if (authError) throw authError;
+        if (authError) {
+          // il blocco del database arriva come errore generico: si ricontrolla se i posti sono finiti
+          if (await signupsClosed()) { setBetaClosed(true); return; }
+          throw authError;
+        }
         if (!data.session) setMessage(t("login.confirmEmail"));
         else router.push(next);
       } else {
@@ -57,9 +81,9 @@ export default function LoginPage() {
       </div>
       <div className="brand" style={{ padding: 0, marginBottom: 30 }}><span className="brand-mark">f.</span><span>fitday</span></div>
       <span className="pill pill-green"><Sparkles size={11} style={{ marginRight: 5 }}/> {t("login.eyebrow")}</span>
-      <h1 style={{ fontSize: 31, lineHeight: 1.05, letterSpacing: "-.06em", margin: "17px 0 8px" }}>{mode === "signin" ? t("login.welcome") : mode === "forgot" ? t("login.resetTitle") : t("login.signupTitle")}</h1>
-      <p className="muted small" style={{ lineHeight: 1.7, marginBottom: 22 }}>{mode === "signin" ? t("login.signInDescription") : mode === "forgot" ? t("login.resetDescription") : t("login.signupLead")}</p>
-      <form onSubmit={submit} style={{ display: "grid", gap: 13 }}>
+      <h1 style={{ fontSize: 31, lineHeight: 1.05, letterSpacing: "-.06em", margin: "17px 0 8px" }}>{mode === "signin" ? t("login.welcome") : mode === "forgot" ? t("login.resetTitle") : signupClosed ? t("login.betaClosedTitle") : t("login.signupTitle")}</h1>
+      <p className="muted small" style={{ lineHeight: 1.7, marginBottom: 22 }}>{mode === "signin" ? t("login.signInDescription") : mode === "forgot" ? t("login.resetDescription") : signupClosed ? t("login.betaClosedText") : t("login.signupLead")}</p>
+      {!signupClosed && <form onSubmit={submit} style={{ display: "grid", gap: 13 }}>
         {mode === "signup" && <div className="field"><label htmlFor="name">{t("login.nameOptional")}</label><input className="input" id="name" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("login.namePlaceholder")}/></div>}
         <div className="field"><label htmlFor="email">{t("login.email")}</label><input className="input" type="email" id="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="email@example.com"/></div>
         {mode !== "forgot" && <div className="field"><label htmlFor="password">{t("login.password")}</label><div className="password-input-control"><input className="input" type={showPassword ? "text" : "password"} id="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required placeholder={t("login.passwordHint")}/><button type="button" className="password-visibility-toggle" aria-controls="password" aria-pressed={showPassword} aria-label={t(showPassword ? "login.hidePassword" : "login.showPassword")} onClick={() => setShowPassword((visible) => !visible)}>{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}<span>{t(showPassword ? "login.hidePassword" : "login.showPassword")}</span></button></div></div>}
@@ -67,7 +91,7 @@ export default function LoginPage() {
         {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice">{message}</div>}
         <button className="btn btn-primary" type="submit" disabled={loading} style={{ width: "100%", marginTop: 4 }}>{loading ? t("login.wait") : mode === "signin" ? t("login.signIn") : mode === "forgot" ? t("login.sendReset") : t("login.signUp")}</button>
         {mode === "signup" && <p className="muted small" style={{ textAlign: "center", margin: 0 }}>{t("login.signupTrust")}</p>}
-      </form>
+      </form>}
       <p className="muted small" style={{ textAlign: "center", marginTop: 20 }}>{mode === "signin" ? t("login.newHere") : mode === "forgot" ? "" : t("login.haveAccount")} <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); setError(""); }} className="login-switch">{mode === "signin" ? t("login.createAccount") : mode === "forgot" ? t("login.backToSignIn") : t("login.signIn")}</button></p>
     </div>
   </div>;

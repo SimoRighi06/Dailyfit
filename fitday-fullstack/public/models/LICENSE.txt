@@ -1,0 +1,5 @@
+u2netp.onnx — U-2-Netp (scontorno dei capi)
+Autori del modello: Xuebin Qin e altri, "U^2-Net: Going Deeper with Nested U-Structure for Salient Object Detection".
+https://github.com/xuebinqin/U-2-Net
+Conversione ONNX: https://huggingface.co/BritishWerewolf/U-2-Netp
+Licenza: Apache License 2.0 — https://www.apache.org/licenses/LICENSE-2.0

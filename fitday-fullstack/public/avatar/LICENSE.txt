@@ -7,3 +7,6 @@ https://github.com/makehumancommunity/makehuman  (LICENSE.ASSETS.md)
 I modelli sono stati costruiti e rifiniti in Blender (shape key per peso, muscoli, altezza, seno e viso;
 capelli e biancheria di base ricavati dalla stessa mesh). Nessuna attribuzione è richiesta;
 la manteniamo per trasparenza.
+
+tshirt-male.glb e tshirt-female.glb: magliette modellate per FITDAY (sorgenti in cad/tshirt), sulle misure e con le
+shape key dei corpi qui sopra.

@@ -20,8 +20,10 @@ const nextConfig: NextConfig = {
       { source: "/:path*", headers: securityHeaders },
       // Le risposte delle API contengono dati personali e URL firmati: mai in cache condivise.
       { source: "/api/:path*", headers: [{ key: "Cache-Control", value: "no-store" }] },
+      // Modello di scontorno: versionato con ?v= in cutout.worker.ts.
+      { source: "/models/u2netp.onnx", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Corpi dell avatar (GLB di Blender): l URL ha una versione (?v=), quindi possono restare in cache a lungo.
-      { source: "/avatar/:file(male|female).glb", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/avatar/:file(male|female|tshirt-male|tshirt-female).glb", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

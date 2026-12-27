@@ -226,6 +226,8 @@ const messages = {
   "login.haveAccount": ["Hai già un account?", "Du hast bereits ein Konto?", "Already have an account?"],
   "login.createAccount": ["Crea un account", "Konto erstellen", "Create an account"],
   "login.confirmEmail": ["Account creato. Controlla la tua email per confermare l'indirizzo e poi accedi.", "Konto erstellt. Bestätige deine E-Mail-Adresse und melde dich danach an.", "Account created. Check your email to confirm your address, then sign in."],
+  "login.betaClosedTitle": ["Fase beta dell'app finita.", "Die Beta-Phase der App ist beendet.", "The app's beta phase is over."],
+  "login.betaClosedText": ["Sito in lavorazione.", "Website in Bearbeitung.", "Site under construction."],
   "login.authError": ["Autenticazione non riuscita.", "Anmeldung fehlgeschlagen.", "Authentication failed."],
   "login.invalidCredentials": ["Email o password non corretti.", "E-Mail oder Passwort ist falsch.", "Email or password is incorrect."],
   "login.alreadyRegistered": ["Questa email è già registrata. Accedi al tuo account.", "Diese E-Mail ist bereits registriert. Melde dich an.", "This email is already registered. Sign in to your account."],

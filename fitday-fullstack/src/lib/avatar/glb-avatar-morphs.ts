@@ -7,7 +7,9 @@ import type { AvatarConfig } from "@/lib/avatar-config";
  * Le shape key vanno da 0 a 1; l'altezza di base è quella del modello neutro.
  */
 
-export const GLB_URL = { male: "/avatar/male.glb?v=2", female: "/avatar/female.glb?v=2" } as const;
+export const GLB_URL = { male: "/avatar/male.glb?v=4", female: "/avatar/female.glb?v=4" } as const;
+/** Magliette 3D (cad/tshirt): una mesh per vestibilità, con le stesse shape key del corpo. */
+export const TSHIRT_URL = { male: "/avatar/tshirt-male.glb?v=7", female: "/avatar/tshirt-female.glb?v=7" } as const;
 export const BASE_HEIGHT_CM = { male: 173, female: 159 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
@@ -76,6 +78,9 @@ export function applyAvatarConfig(root: THREE.Object3D, c: AvatarConfig) {
     if (n.endsWith("_skin")) mat.color.set(c.skin);
     else if (n.endsWith("_iris")) mat.color.set(c.eyeColor);
     else if (n.endsWith("_hair")) mat.color.set(c.hairColor);
-    if (o.name.toLowerCase().startsWith("hair")) o.visible = c.hairStyle !== "bald";
+    // un solo stile di capelli e una sola barba visibili (i nodi si chiamano hair_<stile> e beard_<tipo>)
+    const nm = o.name.toLowerCase();
+    if (nm.startsWith("hair_")) o.visible = nm === `hair_${c.hairStyle}`;
+    else if (nm.startsWith("beard_")) o.visible = nm === `beard_${c.beard}`;
   });
 }

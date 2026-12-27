@@ -1,9 +1,10 @@
 import * as THREE from "three";
+import { garmentMask, screenshotCrop } from "./garment-cutout";
 
 /**
  * Trasforma la foto di un capo (di solito su sfondo uniforme) in una texture pronta per l'avatar:
- *  1. stima il colore dello sfondo dai bordi e lo scontorna con un flood-fill dai bordi
- *     (così le parti del capo simili allo sfondo, all'interno, restano);
+ *  1. toglie le barre degli screenshot e scontorna il capo con un modello AI nel browser (garment-cutout.ts);
+ *     se il modello non è disponibile, ripiega sul flood-fill dai bordi (buono solo su sfondo uniforme);
  *  2. ritaglia sul capo;
  *  3. "allarga" i colori del capo dove c'era lo sfondo (push-pull), per non avere aloni sui bordi della mesh;
  *  4. calcola il colore medio, usato per fianchi e retro del capo.
@@ -17,6 +18,8 @@ export type GarmentPhoto = {
   aspect: number;
   /** true se lo sfondo è stato rimosso (foto prodotto); false se la foto è stata usata intera. */
   cutout: boolean;
+  /** Sagoma del capo, delle stesse dimensioni della texture (1 = capo). */
+  mask: { data: Uint8Array; width: number; height: number };
 };
 
 const MAX_SIDE = 768;
@@ -85,21 +88,9 @@ function pushPull(rgb: Float32Array, w: Float32Array, width: number, height: num
   }
 }
 
-async function process(url: string): Promise<GarmentPhoto> {
-  const img = await loadImage(url);
-  const k = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-  const W = Math.max(8, Math.round(img.naturalWidth * k));
-  const H = Math.max(8, Math.round(img.naturalHeight * k));
-  const canvas = document.createElement("canvas");
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d", { willReadFrequently: true });
-  if (!ctx) throw new Error("Canvas non disponibile");
-  ctx.drawImage(img, 0, 0, W, H);
-  const src = ctx.getImageData(0, 0, W, H);
-  const d = src.data;
-
-  // 1. colore dello sfondo: mediana dei bordi (2 px)
+/** Scontorno di riserva: flood-fill dello sfondo dai bordi. Restituisce 1 dove il pixel è sfondo. */
+function floodFillBackground(d: Uint8ClampedArray, W: number, H: number): Uint8Array {
+  // colore dello sfondo: mediana dei bordi (2 px)
   const br: number[] = [], bg: number[] = [], bb: number[] = [];
   const sample = (x: number, y: number) => {
     const o = (y * W + x) * 4;
@@ -167,6 +158,46 @@ async function process(url: string): Promise<GarmentPhoto> {
       }
       if (region.length > 20 && region.length < garmentCount * 0.15) for (const i of region) isBack[i] = 1;
     }
+  }
+  return isBack;
+}
+
+async function process(url: string): Promise<GarmentPhoto> {
+  const img = await loadImage(url);
+  // foto originale senza le eventuali barre nere di uno screenshot
+  const original = document.createElement("canvas");
+  original.width = img.naturalWidth;
+  original.height = img.naturalHeight;
+  const originalCtx = original.getContext("2d", { willReadFrequently: true });
+  if (!originalCtx) throw new Error("Canvas non disponibile");
+  originalCtx.drawImage(img, 0, 0);
+  const crop = screenshotCrop(originalCtx.getImageData(0, 0, original.width, original.height).data, original.width, original.height);
+  const k = Math.min(1, MAX_SIDE / Math.max(original.width, crop.height));
+  const W = Math.max(8, Math.round(original.width * k));
+  const H = Math.max(8, Math.round(crop.height * k));
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  if (!ctx) throw new Error("Canvas non disponibile");
+  ctx.drawImage(original, 0, crop.top, original.width, crop.height, 0, 0, W, H);
+  const src = ctx.getImageData(0, 0, W, H);
+  const d = src.data;
+
+  // 1. maschera capo/sfondo
+  let isBack: Uint8Array;
+  try {
+    const alpha = await garmentMask(canvas, url.split("?")[0]);
+    isBack = new Uint8Array(W * H);
+    let kept = 0;
+    for (let i = 0; i < W * H; i++) {
+      if (alpha[i] < 128) isBack[i] = 1;
+      else kept++;
+    }
+    if (kept < W * H * 0.04) throw new Error("Nessun capo riconosciuto");
+  } catch (e) {
+    console.warn("Scontorno AI non riuscito, uso quello semplice:", e);
+    isBack = floodFillBackground(d, W, H);
   }
   // isole minuscole (rumore JPEG, granelli nello sfondo): diventano sfondo; resta solo ciò che è "grande"
   const label = new Int32Array(W * H).fill(-1);
@@ -250,6 +281,7 @@ async function process(url: string): Promise<GarmentPhoto> {
   const octx = out.getContext("2d");
   if (!octx) throw new Error("Canvas non disponibile");
   const outData = octx.createImageData(cw, ch);
+  const silhouette = new Uint8Array(cw * ch);
   for (let y = 0; y < ch; y++) {
     for (let x = 0; x < cw; x++) {
       const i = (y + cy0) * W + (x + cx0);
@@ -258,6 +290,7 @@ async function process(url: string): Promise<GarmentPhoto> {
       outData.data[o + 1] = rgb[i * 3 + 1];
       outData.data[o + 2] = rgb[i * 3 + 2];
       outData.data[o + 3] = 255;
+      silhouette[y * cw + x] = isBack[i] ? 0 : 1;
     }
   }
   octx.putImageData(outData, 0, 0);
@@ -268,7 +301,7 @@ async function process(url: string): Promise<GarmentPhoto> {
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
   const average = new THREE.Color().setRGB(n ? sr / n / 255 : 0.5, n ? sg / n / 255 : 0.5, n ? sb / n / 255 : 0.5, THREE.SRGBColorSpace);
-  return { texture, average, aspect: cw / ch, cutout };
+  return { texture, average, aspect: cw / ch, cutout, mask: { data: silhouette, width: cw, height: ch } };
 }
 
 /** Elabora (una sola volta per URL) la foto di un capo. */
