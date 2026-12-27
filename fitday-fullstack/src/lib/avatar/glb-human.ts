@@ -1,17 +1,19 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type { AvatarConfig, AvatarSex } from "@/lib/avatar-config";
-import { applyAvatarConfig, GLB_URL, TSHIRT_URL } from "./glb-avatar-morphs";
+import { applyAvatarConfig, GLB_URL, modelUrl } from "./glb-avatar-morphs";
 import { loadGarmentPhoto } from "./garment-photo";
 import type { Outfit, WearableGarment, WearSlot } from "./outfit-types";
-import { createWarp, findTshirtPoints, type Point } from "./tshirt-warp";
+import { findPantsPoints, findSweatPoints, pantsModelPoints } from "./garment-warp";
+import { createWarp, findTshirtPoints, type Mask, type Point } from "./tshirt-warp";
 
 /**
  * Avatar umano basato sui modelli GLB di Blender (uomo e donna, public/avatar/*.glb), in three.js puro.
  *
  * - Corpo: shape key (peso, muscoli, altezza, viso…) guidate da AvatarConfig (vedi glb-avatar-morphs.ts).
- * - Magliette: mesh 3D proprie (slim, regular, oversize) con la foto adattata punto per punto (tshirt-warp.ts).
- * - Altri capi: gusci ricavati dalla pelle stessa (stessi vertici e stesse shape key, gonfiati lungo la normale),
+ * - Magliette, felpe e pantaloni: mesh 3D proprie per ogni vestibilità, con la foto adattata punto per punto
+ *   (tshirt-warp.ts, garment-warp.ts). Anche scarpe e capelli sono mesh proprie, scaricate solo quando servono.
+ * - Intimo e calze (e i capi finché la mesh si scarica): gusci ricavati dalla pelle stessa (stessi vertici e stesse shape key, gonfiati lungo la normale),
  *   quindi seguono ogni morph. I bordi (orlo, scollo, maniche) sono tagli per-pixel nello shader.
  * - Foto del capo: proiettata sul davanti; fianchi e retro usano il colore medio.
  *   Se la foto manca (o non si carica) il capo è un indumento di base del colore del capo.
@@ -125,7 +127,9 @@ const BASE_LAYER = {
   shorts: { id: "base-shorts", category: "briefs", color: "#4a4a50" },
 } satisfies Record<string, WearableGarment>;
 
-type GarmentMesh = { key: string; garment: WearableGarment; mesh: THREE.Mesh; uniforms: ReturnType<typeof garmentMaterial>["uniforms"] };
+type Part = { name: string; object: THREE.Object3D | null; failed: boolean };
+/** `fitted` = la mesh 3D del capo ha sostituito il guscio provvisorio. */
+type GarmentMesh = { key: string; garment: WearableGarment; fitted?: boolean; mesh: THREE.Mesh; uniforms: ReturnType<typeof garmentMaterial>["uniforms"] };
 
 const gltfCache = new Map<AvatarSex, Promise<THREE.Object3D>>();
 function loadModel(sex: AvatarSex) {
@@ -138,22 +142,55 @@ function loadModel(sex: AvatarSex) {
   return p;
 }
 
-const tshirtCache = new Map<AvatarSex, Promise<THREE.Object3D>>();
-function loadTshirts(sex: AvatarSex) {
-  let p = tshirtCache.get(sex);
+const partCache = new Map<string, Promise<THREE.Object3D>>();
+function loadPart(name: string, sex: AvatarSex) {
+  const url = modelUrl(name, sex);
+  let p = partCache.get(url);
   if (!p) {
-    p = new GLTFLoader().loadAsync(TSHIRT_URL[sex]).then((g) => g.scene);
-    p.catch(() => tshirtCache.delete(sex));
-    tshirtCache.set(sex, p);
+    p = new GLTFLoader().loadAsync(url).then((g) => g.scene);
+    p.catch(() => partCache.delete(url));
+    partCache.set(url, p);
   }
   return p;
 }
 
-const tshirtFit = (fit: string | null | undefined) => (fit === "slim" ? "slim" : fit === "oversized" || fit === "relaxed" || fit === "wide" ? "oversize" : "regular");
+const isShorts = (g: WearableGarment) => /short|bermuda|pantaloncin/i.test(g.name ?? "");
 
-/** Materiale dei capi: colore pieno finché non c'è la foto, poi foto davanti e colore medio su fianchi e retro. */
+/** Nome del modello 3D di un capo ("tshirt-slim", "pants-wide"…), o null se il capo non ne ha uno. */
+function modelOf(g: WearableGarment): string | null {
+  const loose = g.fit === "oversized" || g.fit === "relaxed" || g.fit === "wide";
+  const top = g.fit === "slim" ? "slim" : loose ? "oversize" : "regular";
+  switch (g.category) {
+    case "tshirt": return `tshirt-${top}`;
+    case "crewneck": return `crew-${top}`;
+    case "hoodie": return `hoodie-${top}`;
+    case "jeans":
+    case "trousers": return `pants-${isShorts(g) && g.fit === "slim" ? "regular" : g.fit === "slim" ? "slim" : loose ? "wide" : "regular"}`;
+    default: return null;
+  }
+}
+
+function findPoints(g: WearableGarment, mask: Mask) {
+  if (g.category === "tshirt") return findTshirtPoints(mask);
+  return g.category === "jeans" || g.category === "trousers" ? findPantsPoints(mask) : findSweatPoints(mask, g.category === "hoodie");
+}
+
+/** La pelle coperta dai vestiti non si disegna: così non può bucare il tessuto quando il corpo cambia. */
+function hideCoveredSkin(material: THREE.Material) {
+  material.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute float aHide;\nvarying float vHide;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vHide;")
+      .replace("void main() {", "void main() {\n  if (vHide > 0.99) discard;");
+  };
+  material.customProgramCacheKey = () => "glb-skin";
+}
+
+/** Materiale dei capi: colore pieno finché non c'è la foto, poi foto davanti e sui fianchi, colore medio sul retro. */
 function garmentMaterial(color: string, roughness: number) {
-  const uniforms = { uMap: { value: null as THREE.Texture | null }, uAvg: { value: new THREE.Color(color) }, uHasMap: { value: 0 } };
+  const uniforms = { uMap: { value: null as THREE.Texture | null }, uAvg: { value: new THREE.Color(color) }, uHasMap: { value: 0 }, uBack: { value: 0 } };
   const material = new THREE.MeshStandardMaterial({ color: new THREE.Color(color), roughness, metalness: 0, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -161,30 +198,15 @@ function garmentMaterial(color: string, roughness: number) {
       .replace("#include <common>", "#include <common>\nattribute float aCut;\nattribute vec2 aProj;\nvarying float vCut;\nvarying vec2 vProj;\nvarying float vFront;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCut = aCut;\nvProj = aProj;\nvFront = normal.z;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vCut;\nvarying vec2 vProj;\nvarying float vFront;\nuniform sampler2D uMap;\nuniform vec3 uAvg;\nuniform float uHasMap;")
+      .replace("#include <common>", "#include <common>\nvarying float vCut;\nvarying vec2 vProj;\nvarying float vFront;\nuniform sampler2D uMap;\nuniform vec3 uAvg;\nuniform float uHasMap;\nuniform float uBack;")
       .replace("void main() {", "void main() {\n  if (vCut < 0.0) discard;")
       .replace(
         "#include <map_fragment>",
-        "#include <map_fragment>\n  if (uHasMap > 0.5) { vec3 tc = texture2D(uMap, vProj).rgb; diffuseColor.rgb = mix(uAvg, tc, smoothstep(0.05, 0.45, vFront)); }",
+        "#include <map_fragment>\n  if (uHasMap > 0.5) { vec3 tc = texture2D(uMap, vProj).rgb; diffuseColor.rgb = mix(uAvg, tc, smoothstep(-0.3, 0.05, mix(vFront, abs(vFront), uBack))); }",
       );
   };
   material.customProgramCacheKey = () => "glb-garment";
   return { material, uniforms };
-}
-
-/**
- * Scarpe un po' più piene di quelle del file: restano sopra al fondo dei pantaloni (che così non le bucano)
- * e sembrano meno "a forma di piede". La geometria è copiata: quella in cache non si tocca.
- */
-function inflateShoe(source: THREE.BufferGeometry) {
-  const geo = source.clone();
-  const pos = geo.getAttribute("position") as THREE.BufferAttribute;
-  const nor = geo.getAttribute("normal") as THREE.BufferAttribute;
-  const d = 0.007;
-  for (let i = 0; i < pos.count; i++) {
-    pos.setXYZ(i, pos.getX(i) + nor.getX(i) * d, Math.max(0, pos.getY(i) + nor.getY(i) * d), pos.getZ(i) + nor.getZ(i) * d);
-  }
-  return geo;
 }
 
 export class GlbHuman {
@@ -199,6 +221,7 @@ export class GlbHuman {
   private model: THREE.Object3D | null = null;
   private skin: THREE.Mesh | null = null;
   private garments = new Map<string, GarmentMesh>();
+  private parts: Record<"hair" | "shoes", Part | null> = { hair: null, shoes: null };
   private disposed = false;
   private loadingSex: AvatarSex | null = null;
 
@@ -210,8 +233,7 @@ export class GlbHuman {
       return;
     }
     if (this.model) {
-      applyAvatarConfig(this.model, c);
-      for (const gm of this.garments.values()) this.fitMorphs(gm.mesh);
+      this.applyConfig();
       this.onChange?.();
     }
   }
@@ -239,6 +261,8 @@ export class GlbHuman {
     const src = await loadModel(sex);
     if (this.disposed || this.cfg?.sex !== sex) return;
     this.clearGarments();
+    this.setPart("hair", null);
+    this.setPart("shoes", null);
     if (this.model) this.root.remove(this.model);
     const model = src.clone(true);
     model.traverse((o) => {
@@ -246,19 +270,112 @@ export class GlbHuman {
       if (!mesh.isMesh) return;
       mesh.material = (mesh.material as THREE.Material).clone();
       const matName = (mesh.material as THREE.Material).name;
-      if (matName.endsWith("_skin")) this.skin = mesh;
-      if (matName.endsWith("_shoe") || matName.endsWith("_sole")) mesh.geometry = inflateShoe(mesh.geometry);
+      if (matName.endsWith("_skin")) {
+        this.skin = mesh;
+        mesh.geometry = mesh.geometry.clone(); // la geometria in cache non si tocca: qui si aggiunge aHide
+        mesh.geometry.setAttribute("aHide", new THREE.BufferAttribute(new Float32Array(mesh.geometry.getAttribute("position").count), 1));
+        hideCoveredSkin(mesh.material as THREE.Material);
+      }
     });
     this.model = model;
     this.sex = sex;
     this.loadingSex = null;
     this.root.add(model);
-    if (this.cfg) applyAvatarConfig(model, this.cfg);
+    this.applyConfig();
     this.rebuildGarments();
     this.onChange?.();
   }
 
-  /** Le magliette hanno shape key proprie (stessi nomi del corpo); i gusci condividono quelle della pelle. */
+  private applyConfig() {
+    if (!this.model || !this.cfg) return;
+    applyAvatarConfig(this.model, this.cfg);
+    for (const gm of this.garments.values()) this.fitMorphs(gm.mesh);
+    for (const part of Object.values(this.parts)) if (part?.object) applyAvatarConfig(part.object, this.cfg);
+    const style = this.cfg.hairStyle;
+    this.setPart("hair", style === "bald" ? null : `hair-${style}`);
+  }
+
+  /** Scarpe e capelli: mesh proprie. Finché si scaricano resta la parte precedente; se falliscono, quella semplice del corpo. */
+  private setPart(slot: "hair" | "shoes", name: string | null) {
+    const old = this.parts[slot];
+    if (old?.name === name) {
+      this.showBodyParts();
+      return;
+    }
+    if (name === null || !this.sex) {
+      if (old?.object) this.dropPart(old.object);
+      this.parts[slot] = null;
+      this.showBodyParts();
+      return;
+    }
+    const part: Part = { name, object: old?.object ?? null, failed: false };
+    this.parts[slot] = part;
+    this.showBodyParts();
+    const sex = this.sex;
+    loadPart(name, sex)
+      .then((scene) => {
+        if (this.disposed || this.parts[slot] !== part || this.sex !== sex) return;
+        if (part.object) this.dropPart(part.object);
+        const object = scene.clone(true);
+        object.traverse((o) => {
+          const mesh = o as THREE.Mesh;
+          if (!mesh.isMesh) return;
+          mesh.material = (mesh.material as THREE.Material).clone();
+          mesh.frustumCulled = false;
+        });
+        part.object = object;
+        this.root.add(object);
+        if (this.cfg) applyAvatarConfig(object, this.cfg);
+        this.showBodyParts();
+        this.onChange?.();
+      })
+      .catch((e) => {
+        console.warn("Modello 3D non disponibile:", name, e);
+        if (this.parts[slot] !== part) return;
+        part.failed = true;
+        this.showBodyParts();
+        this.onChange?.();
+      });
+  }
+
+  private dropPart(object: THREE.Object3D) {
+    this.root.remove(object);
+    object.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) (mesh.material as THREE.Material).dispose(); // la geometria è condivisa con la cache
+    });
+  }
+
+  /** Capelli e scarpe del file del corpo servono solo se il modello nuovo non si carica. */
+  private showBodyParts() {
+    const { hair, shoes } = this.parts;
+    const boot = shoes?.name === "boot";
+    this.model?.traverse((o) => {
+      if (o.name.startsWith("hair_")) o.visible = !!hair?.failed && o.name === `hair_${this.cfg?.hairStyle}`;
+      else if (o.name === "shoes_low" || o.name === "shoes_boot") o.visible = !!shoes?.failed && boot === (o.name === "shoes_boot");
+    });
+    // la suola sta sotto al piede: con le scarpe l'avatar sale di quel tanto
+    this.root.position.y = shoes?.object && !shoes.failed ? (boot ? 0.03 : 0.024) : 0;
+    const g = this.outfit.shoes;
+    if (!shoes || !g) return;
+    const light = new THREE.Color(g.color).getHSL({ h: 0, s: 0, l: 0 }).l > 0.6;
+    for (const holder of [shoes.object, this.model]) {
+      holder?.traverse((o) => {
+        const mat = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        const n = mat?.name ?? "";
+        if (!mat) return;
+        if (n.endsWith("_shoe")) mat.color.set(g.color);
+        else if (n.endsWith("_outsole")) mat.color.set(boot ? "#1d1916" : "#b9b4a8");
+        else if (n.endsWith("_sole")) mat.color.set(boot ? "#2b2420" : "#efece5");
+        else if (n.endsWith("_lace")) mat.color.set(boot ? "#3a322b" : light ? "#cfccc4" : "#f1efe9");
+        else return;
+        mat.roughness = n.endsWith("_shoe") ? 0.6 : 0.8;
+        mat.metalness = 0;
+      });
+    }
+  }
+
+  /** I capi 3D hanno shape key proprie (stessi nomi del corpo); i gusci condividono quelle della pelle. */
   private fitMorphs(mesh: THREE.Mesh) {
     if (this.cfg && mesh.morphTargetInfluences !== this.skin?.morphTargetInfluences) applyAvatarConfig(mesh, this.cfg);
   }
@@ -272,23 +389,23 @@ export class GlbHuman {
     this.garments.clear();
   }
 
-  /** Scarpe e stivali sono mesh del modello (shoes_low / shoes_boot): si mostrano e si colorano. */
   private updateShoes() {
     const g = this.outfit.shoes;
-    const boot = !!g && /boot|stival|anfib/i.test(g.name ?? "");
-    for (const kind of ["shoes_low", "shoes_boot"] as const) {
-      const node = this.model?.getObjectByName(kind);
-      if (!node) continue;
-      node.visible = !!g && boot === (kind === "shoes_boot");
-      if (!node.visible || !g) continue;
-      node.traverse((o) => {
-        const mesh = o as THREE.Mesh;
-        if (!mesh.isMesh) return;
-        const mat = mesh.material as THREE.MeshStandardMaterial;
-        if (mat.name.endsWith("_shoe")) mat.color.set(g.color);
-        else if (mat.name.endsWith("_sole")) mat.color.set(boot ? "#2b2420" : "#e9e6df");
-      });
+    this.setPart("shoes", g ? (/boot|stival|anfib/i.test(g.name ?? "") ? "boot" : "sneaker") : null);
+  }
+
+  /** Segna i vertici di pelle ben dentro ai capi 3D già indossati (con un margine dai bordi). */
+  private updateSkin() {
+    if (!this.skin || !this.cfg) return;
+    const sex = this.cfg.sex, H = sexHeight(sex), m = MARKS[sex];
+    const pos = this.skin.geometry.getAttribute("position"), hide = this.skin.geometry.getAttribute("aHide") as THREE.BufferAttribute;
+    const cuts = [...this.garments.values()].filter((gm) => gm.fitted).map((gm) => specFor(gm.garment, sex)?.cut);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i), y = pos.getY(i);
+      const arm = Math.abs(x) > m.armX && y > (m.crotch + 0.05) * H;
+      hide.setX(i, cuts.some((cut) => cut && cut(x, y, arm, H) > 0.05) ? 1 : 0);
     }
+    hide.needsUpdate = true;
   }
 
   private rebuildGarments() {
@@ -320,8 +437,9 @@ export class GlbHuman {
       if (!gm) continue;
       this.garments.set(key, gm);
       this.root.add(gm.mesh);
-      if (g.category === "tshirt") {
-        void this.dressTshirt(key, gm, sex);
+      const model = modelOf(g);
+      if (model) {
+        void this.dressModel(key, gm, model, sex);
         continue;
       }
       if (spec.photo && g.photoUrl) {
@@ -339,23 +457,30 @@ export class GlbHuman {
           });
       }
     }
+    this.updateSkin();
     this.onChange?.();
   }
 
   /**
-   * Sostituisce il guscio con la maglietta 3D della vestibilità giusta e vi adatta la foto.
+   * Sostituisce il guscio con il capo 3D della vestibilità giusta e vi adatta la foto.
    * Se il modello non si carica resta il guscio, con il colore del capo.
    */
-  private async dressTshirt(key: string, gm: GarmentMesh, sex: AvatarSex) {
+  private async dressModel(key: string, gm: GarmentMesh, model: string, sex: AvatarSex) {
     const current = () => !this.disposed && this.sex === sex && this.garments.get(key) === gm;
     try {
-      const scene = await loadTshirts(sex);
+      const scene = await loadPart(model, sex);
       if (!current()) return;
-      const source = scene.getObjectByName(`tshirt_${tshirtFit(gm.garment.fit)}`) as THREE.Mesh | undefined;
+      const source = scene.getObjectByName(model.replace("-", "_")) as THREE.Mesh | undefined;
       if (!source) return;
       const geo = source.geometry.clone();
       const n = geo.getAttribute("position").count;
-      geo.setAttribute("aCut", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+      const pants = gm.key === "bottom";
+      const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+      const cut = new Float32Array(n).fill(1);
+      // pantaloncini: lo stesso modello, tagliato sopra al ginocchio
+      const hem = pants && isShorts(gm.garment) ? (MARKS[sex].knee + 0.05) * sexHeight(sex) : 0;
+      if (hem) for (let i = 0; i < n; i++) cut[i] = pos.getY(i) - hem;
+      geo.setAttribute("aCut", new THREE.BufferAttribute(cut, 1));
       geo.setAttribute("aProj", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
       const mesh = new THREE.Mesh(geo, gm.mesh.material);
       mesh.morphTargetDictionary = source.morphTargetDictionary;
@@ -366,17 +491,19 @@ export class GlbHuman {
       this.root.remove(gm.mesh);
       gm.mesh.geometry.dispose();
       gm.mesh = mesh;
+      gm.fitted = true;
+      this.updateSkin();
       this.root.add(mesh);
       this.onChange?.();
 
       const url = gm.garment.photoUrl;
       const flat = source.userData.landmarks as number[] | undefined;
-      if (!url || !flat) return;
+      if (!url || (!flat && !pants)) return;
       const photo = await loadGarmentPhoto(url);
       if (!current()) return;
-      const points = findTshirtPoints(photo.mask);
-      const warp = createWarp(points.map((_, i): Point => [flat[i * 2], flat[i * 2 + 1]]), points);
-      const pos = geo.getAttribute("position") as THREE.BufferAttribute;
+      const points = findPoints(gm.garment, photo.mask);
+      const onModel = flat ? points.map((_, i): Point => [flat[i * 2], flat[i * 2 + 1]]) : pantsModelPoints(pos.array, hem);
+      const warp = createWarp(onModel, points);
       const proj = geo.getAttribute("aProj") as THREE.BufferAttribute;
       for (let i = 0; i < n; i++) {
         const [px, py] = warp(pos.getX(i), pos.getY(i));
@@ -386,9 +513,10 @@ export class GlbHuman {
       gm.uniforms.uMap.value = photo.texture;
       gm.uniforms.uAvg.value.copy(photo.average);
       gm.uniforms.uHasMap.value = 1;
+      gm.uniforms.uBack.value = pants ? 1 : 0; // dietro i pantaloni si somigliano: meglio la foto del colore piatto
       this.onChange?.();
     } catch (e) {
-      console.warn("Maglietta 3D non disponibile:", e);
+      console.warn("Capo 3D non disponibile:", model, e);
     }
   }
 
@@ -450,6 +578,8 @@ export class GlbHuman {
   dispose() {
     this.disposed = true;
     this.clearGarments();
+    this.setPart("hair", null);
+    this.setPart("shoes", null);
     this.root.clear();
   }
 }

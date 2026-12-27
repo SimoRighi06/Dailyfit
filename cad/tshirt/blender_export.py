@@ -1,5 +1,5 @@
 """Dai solidi CAD (GLB/) alle maglie del sito: apre orlo/collo/polsini, ammorbidisce, tiene il tessuto fuori dalla pelle,
-copia le shape key del corpo e salva public/avatar/tshirt-<sesso>.glb con i punti di riferimento per la foto.
+copia le shape key del corpo e salva public/avatar/tshirt-<vestibilità>-<sesso>.glb con i punti di riferimento per la foto.
 Le maglie da donna sono quelle da uomo riportate sul corpo femminile (stessa base mesh).
 Prima: `cad run src/tshirt.py`. Poi: blender -b --factory-startup -P blender_export.py"""
 import bpy, bmesh, os, json
@@ -210,6 +210,13 @@ def to_female(source, male_skin, female_skin, fit):
     female_skin.outside(bm, BODY["female"]["waist"], 0.013)
     bmesh.ops.smooth_vert(bm, verts=inner, factor=0.3, **axes)
     female_skin.outside(bm, BODY["female"]["waist"], 0.012)
+    front = [v for v in inner if v.co.y < -0.02 and 0.92 < v.co.z < 1.27 and abs(v.co.x) < 0.17]
+    for _ in range(14):  # tessuto teso sul petto: può solo sporgere, non rientrare
+        old = {v: v.co.copy() for v in front}
+        bmesh.ops.smooth_vert(bm, verts=front, factor=0.5, **axes)
+        for v in front:
+            v.co.y = min(v.co.y, old[v].y)
+    bmesh.ops.smooth_vert(bm, verts=front, factor=0.5, **axes)
     smooth_borders(bm)
     bm.verts.ensure_lookup_table()
     marks = [(bm.verts[i].co.x, bm.verts[i].co.z) for i in nearest]
@@ -223,9 +230,14 @@ def load(sex):
 
 
 def export(sex, objects):
-    for o in bpy.context.scene.objects:
-        o.select_set(o in objects)
-    bpy.ops.export_scene.gltf(filepath=os.path.join(AVATAR, f"tshirt-{sex}.glb"), export_format="GLB", use_selection=True,
+    for ob in objects:  # un file per vestibilità: il telefono scarica solo quello che serve
+        for o in bpy.context.scene.objects:
+            o.select_set(o is ob)
+        export_one(f"{ob.name.split('.')[0].replace('_', '-')}-{sex}")
+
+
+def export_one(name):
+    bpy.ops.export_scene.gltf(filepath=os.path.join(AVATAR, f"{name}.glb"), export_format="GLB", use_selection=True,
                               export_extras=True, export_morph=True, export_morph_normal=False, export_texcoords=False,
                               export_materials="EXPORT", export_yup=True, export_apply=False)
 

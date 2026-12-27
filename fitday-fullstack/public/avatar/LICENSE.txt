@@ -10,3 +10,6 @@ la manteniamo per trasparenza.
 
 tshirt-male.glb e tshirt-female.glb: magliette modellate per FITDAY (sorgenti in cad/tshirt), sulle misure e con le
 shape key dei corpi qui sopra.
+
+tshirt-*, crew-*, hoodie-*, pants-*, sneaker-*, boot-*, hair-*: modelli originali di FITDAY, generati dai sorgenti
+nella cartella cad/ sulle misure dei corpi qui sopra.

@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
       // Modello di scontorno: versionato con ?v= in cutout.worker.ts.
       { source: "/models/u2netp.onnx", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Corpi dell avatar (GLB di Blender): l URL ha una versione (?v=), quindi possono restare in cache a lungo.
-      { source: "/avatar/:file(male|female|tshirt-male|tshirt-female).glb", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/avatar/:file([a-z-]+).glb", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
   },
 };

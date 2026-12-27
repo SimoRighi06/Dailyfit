@@ -45,7 +45,7 @@ function sway(avatar: GlbHuman, t: number) {
   avatar.root.rotation.y = Math.sin(t * 0.35) * 0.035;
 }
 
-type Goal = { target: THREE.Vector3; dist: number; lift: number; moving: boolean };
+type Goal = { target: THREE.Vector3; dist: number; lift: number; moving: boolean; snap: boolean };
 
 function setGoal(goal: Goal, camera: THREE.Camera, view: View, height: number) {
   const fov = THREE.MathUtils.degToRad((camera as THREE.PerspectiveCamera).fov ?? 30);
@@ -62,15 +62,17 @@ function setGoal(goal: Goal, camera: THREE.Camera, view: View, height: number) {
   goal.moving = true;
 }
 
-/** Avvicina dolcemente camera e punto inquadrato all'obiettivo; restituisce false quando è arrivato. */
-function stepCamera(goal: Goal, camera: THREE.Camera, controls: ComponentRef<typeof OrbitControls>) {
+/** Avvicina dolcemente camera e punto inquadrato all'obiettivo. La prima volta ci va subito; poi la velocità non dipende dai fotogrammi al secondo. */
+function stepCamera(goal: Goal, camera: THREE.Camera, controls: ComponentRef<typeof OrbitControls>, delta: number) {
   if (!goal.moving) return;
-  controls.target.lerp(goal.target, 0.12);
+  const k = goal.snap ? 1 : 1 - Math.exp(-7.7 * delta);
+  goal.snap = false;
+  controls.target.lerp(goal.target, k);
   const dir = camera.position.clone().sub(controls.target);
   const len = dir.length();
-  const next = len + (goal.dist - len) * 0.12;
+  const next = len + (goal.dist - len) * k;
   camera.position.copy(controls.target).add(dir.normalize().multiplyScalar(next));
-  camera.position.y += (goal.target.y + goal.lift - camera.position.y) * 0.12;
+  camera.position.y += (goal.target.y + goal.lift - camera.position.y) * k;
   controls.update();
   if (controls.target.distanceTo(goal.target) < 0.002 && Math.abs(next - goal.dist) < 0.002) goal.moving = false;
 }
@@ -146,14 +148,14 @@ function Human({
 
 function CameraRig({ view, height, controls }: { view: View; height: number; controls: React.RefObject<ComponentRef<typeof OrbitControls> | null> }) {
   const camera = useThree((st) => st.camera);
-  const goal = useRef<Goal>({ target: new THREE.Vector3(), dist: 4, lift: 0.12, moving: true });
+  const goal = useRef<Goal>({ target: new THREE.Vector3(), dist: 4, lift: 0.12, moving: true, snap: true });
 
   useEffect(() => {
     setGoal(goal.current, camera, view, height);
   }, [view, height, camera]);
 
-  useFrame(() => {
-    if (controls.current) stepCamera(goal.current, camera, controls.current);
+  useFrame((_, delta) => {
+    if (controls.current) stepCamera(goal.current, camera, controls.current, delta);
   });
 
   return null;

@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { AvatarConfig } from "@/lib/avatar-config";
+import type { AvatarConfig, AvatarSex } from "@/lib/avatar-config";
 
 /**
  * Collegamento tra la configurazione dell'avatar (AvatarConfig) e i modelli GLB di Blender
@@ -8,8 +8,8 @@ import type { AvatarConfig } from "@/lib/avatar-config";
  */
 
 export const GLB_URL = { male: "/avatar/male.glb?v=4", female: "/avatar/female.glb?v=4" } as const;
-/** Magliette 3D (cad/tshirt): una mesh per vestibilità, con le stesse shape key del corpo. */
-export const TSHIRT_URL = { male: "/avatar/tshirt-male.glb?v=7", female: "/avatar/tshirt-female.glb?v=7" } as const;
+/** Capi, scarpe e capelli 3D (cartella cad/): un file per variante, con le stesse shape key del corpo. Cambiando i file, alzare la versione. */
+export const modelUrl = (name: string, sex: AvatarSex) => `/avatar/${name}-${sex}.glb?v=3`;
 export const BASE_HEIGHT_CM = { male: 173, female: 159 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
