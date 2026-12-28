@@ -7,6 +7,7 @@ import { AppShell } from "@/app/components/app-shell";
 import { FREE_FEATURES, PRO_FEATURES, PRO_PRICES, type BillingInterval } from "@/lib/plans";
 import { localizeApiMessage, useI18n } from "@/lib/i18n";
 import { loginHref, signupHref } from "@/lib/safe-next";
+import { useSessionUser } from "@/lib/use-session";
 import "./pro.css";
 
 type Status = {
@@ -25,18 +26,22 @@ function ProContent() {
   const params = useSearchParams();
   const checkout = params.get("checkout");
   const [status, setStatus] = useState<Status | null>(null);
-  const [signedOut, setSignedOut] = useState(false);
+  const { user, ready } = useSessionUser();
+  const userId = user?.id;
+  const [expired, setExpired] = useState(false);
+  const signedOut = expired || (ready && !userId);
   const [interval, setInterval] = useState<BillingInterval>("yearly");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
     const res = await fetch("/api/billing/status", { cache: "no-store" });
-    if (res.status === 401) { setSignedOut(true); return; }
+    if (res.status === 401) { setExpired(true); return; }
     if (res.ok) setStatus(await res.json());
   }, []);
 
   useEffect(() => {
+    if (!userId) return; // prima il browser verifica (e se serve rinnova) la sessione
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void load();
     // Dopo il pagamento il webhook può arrivare con qualche secondo di ritardo.
@@ -44,7 +49,7 @@ function ProContent() {
       const id = window.setTimeout(() => void load(), 4000);
       return () => window.clearTimeout(id);
     }
-  }, [load, checkout]);
+  }, [load, checkout, userId]);
 
   async function go(endpoint: "checkout" | "portal") {
     setBusy(true);

@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { GARMENT_BUCKET } from "@/lib/garment-utils";
 import { PayloadError, UUID_RE } from "@/lib/server/api";
+import { preparePhoto, saveCard } from "@/lib/server/photo";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES } from "@/types/wardrobe";
 
 const MAX_PHOTO = 5 * 1024 * 1024;
@@ -70,10 +71,16 @@ export async function uploadPhoto(supabase: SupabaseClient, userId: string, phot
   const ext = ALLOWED_TYPES[photo.type];
   if (!ext) return { error: "Formato non supportato: usa JPG, PNG o WebP." };
   // Il tipo MIME lo dichiara il browser: si controlla anche la firma reale del file.
-  const head = new Uint8Array(await photo.slice(0, 12).arrayBuffer());
-  if (sniffImage(head) !== ext) return { error: "Formato non supportato: usa JPG, PNG o WebP." };
-  const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from(GARMENT_BUCKET).upload(path, photo, { contentType: photo.type, cacheControl: "31536000", upsert: false });
+  const bytes = Buffer.from(await photo.arrayBuffer());
+  if (sniffImage(bytes.subarray(0, 12)) !== ext) return { error: "Formato non supportato: usa JPG, PNG o WebP." };
+  // Le misure si preparano qui, una volta sola: poi /photo consegna file già pronti a ogni dispositivo.
+  const ready = await preparePhoto(bytes).catch(() => null);
+  if (!ready) return { error: "Formato non supportato: usa JPG, PNG o WebP." };
+  const path = `${userId}/${crypto.randomUUID()}.webp`;
+  const [{ error }] = await Promise.all([
+    supabase.storage.from(GARMENT_BUCKET).upload(path, ready.full, { contentType: "image/webp", cacheControl: "31536000", upsert: false }),
+    saveCard(supabase, path, ready.card),
+  ]);
   if (error) { console.error("[garments upload]", error.message); return { error: "Caricamento della foto non riuscito." }; }
   return { path };
 }
