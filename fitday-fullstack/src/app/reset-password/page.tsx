@@ -1,8 +1,9 @@
 "use client";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { openRecoveryLink } from "@/lib/supabase/recovery";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
 import { useSessionUser } from "@/lib/use-session";
@@ -11,11 +12,14 @@ import { useSessionUser } from "@/lib/use-session";
 export default function ResetPasswordPage() {
   const { t } = useI18n();
   const { user, ready } = useSessionUser();
+  const [link, setLink] = useState<"checking" | "ok" | "failed" | "none">("checking");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => { void openRecoveryLink().then(setLink); }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,14 +44,14 @@ export default function ResetPasswordPage() {
           <div className="auth-tools"><LanguageSwitcher /><ThemeToggle /></div>
         </div>
         <h1>{t("reset.title")}</h1>
-        {!ready ? (
+        {link === "checking" || (link === "none" && !ready) ? (
           <p className="small" role="status">{t("common.loading")}</p>
         ) : done ? (
           <>
             <div className="notice" role="status">{t("reset.done")}</div>
             <Link className="btn btn-primary" href="/">{t("login.back")}</Link>
           </>
-        ) : !user ? (
+        ) : link === "failed" || (link === "none" && !user) ? (
           <>
             <div className="notice error" role="alert">{t("reset.invalidLink")}</div>
             <Link className="btn btn-primary" href="/login">{t("nav.signIn")}</Link>

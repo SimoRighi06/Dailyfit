@@ -274,7 +274,7 @@ const messages = {
   "slot.shoes": ["Scarpe", "Schuhe", "Shoes"],
   "login.forgot": ["Password dimenticata?", "Passwort vergessen?", "Forgot your password?"],
   "login.resetTitle": ["Recupera l'accesso.", "Zugang wiederherstellen.", "Recover access."],
-  "login.resetDescription": ["Inserisci la tua email: ti mandiamo un link per scegliere una nuova password. Aprilo in questo stesso browser.", "Gib deine E-Mail ein: Wir senden dir einen Link für ein neues Passwort. Öffne ihn in diesem Browser.", "Enter your email and we'll send a link to set a new password. Open it in this same browser."],
+  "login.resetDescription": ["Inserisci la tua email: ti mandiamo un link per scegliere una nuova password.", "Gib deine E-Mail ein: Wir senden dir einen Link für ein neues Passwort.", "Enter your email and we'll send a link to set a new password."],
   "login.sendReset": ["Invia il link", "Link senden", "Send link"],
   "login.resetSent": ["Se l'indirizzo è registrato, riceverai un'email con il link.", "Falls die Adresse registriert ist, erhältst du eine E-Mail mit dem Link.", "If the address is registered, you'll receive an email with the link."],
   "login.backToSignIn": ["Torna all'accesso", "Zurück zur Anmeldung", "Back to sign in"],

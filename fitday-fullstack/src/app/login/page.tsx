@@ -5,6 +5,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Eye, EyeOff, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { sendRecoveryEmail } from "@/lib/supabase/recovery";
 import { safeNext } from "@/lib/safe-next";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
@@ -52,8 +53,7 @@ export default function LoginPage() {
       const supabase = createClient();
       const next = safeNext(new URLSearchParams(window.location.search).get("next"));
       if (mode === "forgot") {
-        const { error: authError } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
-        if (authError) throw authError;
+        await sendRecoveryEmail(email);
         setMessage(t("login.resetSent"));
       } else if (mode === "signup") {
         const { data, error: authError } = await supabase.auth.signUp({ email, password, options: { data: { full_name: name }, emailRedirectTo: `${window.location.origin}/` } });
