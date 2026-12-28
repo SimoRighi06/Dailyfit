@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { ContactShadows, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -21,6 +21,7 @@ export type FitdayAvatarProps = {
   height?: number | string;
   /** Mostra i comandi (inquadratura, rotazione, foto). */
   toolbar?: boolean;
+  /** Colore pieno al posto della camera da letto. */
   background?: string;
   /** Riceve una funzione che restituisce un'immagine JPEG (data URL) della vista attuale. */
   onCapture?: (capture: () => string | null) => void;
@@ -43,6 +44,11 @@ function installEnvironment(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
 
 function sway(avatar: GlbHuman, t: number) {
   avatar.root.rotation.y = Math.sin(t * 0.35) * 0.035;
+}
+
+/** I capi arrivano e cambiano dopo l'avatar: si ripassa a ogni cambio. */
+function castShadows(avatar: GlbHuman) {
+  avatar.root.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
 }
 
 type Goal = { target: THREE.Vector3; dist: number; lift: number; moving: boolean; snap: boolean };
@@ -77,6 +83,87 @@ function stepCamera(goal: Goal, camera: THREE.Camera, controls: ComponentRef<typ
   if (controls.target.distanceTo(goal.target) < 0.002 && Math.abs(next - goal.dist) < 0.002) goal.moving = false;
 }
 
+/* Camera da letto dietro all'avatar: rendering di cad/rooms/build_rooms.py, fatto con la stessa inquadratura
+   della vista "body", così il pavimento dell'immagine coincide con quello su cui poggia l'avatar. */
+const ROOM_ASPECT = 16 / 9;
+const ROOM_DEPTH = 2.9; // distanza (m) tra avatar e parete di fondo
+const ROOM_HEIGHT = 3.8; // altezza (m) di parete compresa nell'immagine
+const BODY_DISTANCE = 4.18;
+
+function loadRoom(scene: THREE.Scene, sex: AvatarConfig["sex"]) {
+  let alive = true;
+  let room: THREE.Texture | null = null;
+  const previous = scene.background;
+  new THREE.TextureLoader().load(`/rooms/room-${sex}.webp`, (texture) => {
+    if (!alive) { texture.dispose(); return; }
+    texture.colorSpace = THREE.SRGBColorSpace;
+    room = texture;
+    scene.background = texture;
+  }); // se l'immagine non arriva resta il colore di fondo
+  return () => {
+    alive = false;
+    if (room && scene.background === room) scene.background = previous;
+    room?.dispose();
+  };
+}
+
+/** Ritaglia la stanza come `background-size: cover` e la fa seguire allo zoom e, appena, alla rotazione. */
+function frameRoom(scene: THREE.Scene, camera: THREE.Camera, target: THREE.Vector3, height: number, aspect: number) {
+  const room = scene.background;
+  if (!(room instanceof THREE.Texture)) return;
+  const x = camera.position.x - target.x, z = camera.position.z - target.z;
+  const zoom = Math.min(1, (camera.position.distanceTo(target) + ROOM_DEPTH) / (BODY_DISTANCE + ROOM_DEPTH));
+  const w = zoom * Math.min(1, aspect / ROOM_ASPECT), h = zoom * Math.min(1, ROOM_ASPECT / aspect);
+  const cx = 0.5 + 0.05 * (x / (Math.hypot(x, z) || 1));
+  const cy = 0.5 + (target.y - height * 0.47) / ROOM_HEIGHT;
+  room.repeat.set(w, h);
+  room.offset.set(THREE.MathUtils.clamp(cx - w / 2, 0, 1 - w), THREE.MathUtils.clamp(cy - h / 2, 0, 1 - h));
+}
+
+function Room({ sex, height, controls }: { sex: AvatarConfig["sex"]; height: number; controls: React.RefObject<ComponentRef<typeof OrbitControls> | null> }) {
+  const scene = useThree((s) => s.scene);
+  useEffect(() => loadRoom(scene, sex), [scene, sex]);
+  useFrame(({ camera, size }) => {
+    if (controls.current) frameRoom(scene, camera, controls.current.target, height, size.width / size.height);
+  });
+  return null;
+}
+
+function softSpot() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 128;
+  const context = canvas.getContext("2d");
+  if (context) {
+    const gradient = context.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, "rgba(0,0,0,.75)");
+    gradient.addColorStop(0.5, "rgba(0,0,0,.4)");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
+    context.fillStyle = gradient;
+    context.fillRect(0, 0, 128, 128);
+  }
+  return new THREE.CanvasTexture(canvas);
+}
+
+/** Ombra sul pavimento: quella della luce principale e una macchia morbida sotto ogni piede. */
+function FloorShadow() {
+  const spot = useMemo(() => softSpot(), []);
+  useEffect(() => () => spot.dispose(), [spot]);
+  return (
+    <group rotation={[-Math.PI / 2, 0, 0]}>
+      <mesh receiveShadow position={[0, 0, 0.001]}>
+        <planeGeometry args={[5, 5]} />
+        <shadowMaterial transparent opacity={0.15} depthWrite={false} />
+      </mesh>
+      {[-0.2, 0.2].map((x) => (
+        <mesh key={x} position={[x, -0.04, 0.002]}>
+          <planeGeometry args={[0.42, 0.56]} />
+          <meshBasicMaterial map={spot} transparent depthWrite={false} toneMapped={false} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
 /** Luce da studio generata localmente (nessuna HDR da scaricare). */
 function StudioEnvironment() {
   const { gl, scene } = useThree();
@@ -103,7 +190,7 @@ function Human({
   useEffect(() => {
     const state: { alive: boolean; avatar: GlbHuman | null } = { alive: true, avatar: null };
     const created = new GlbHuman();
-    created.onChange = () => invalidate();
+    created.onChange = () => { castShadows(created); invalidate(); };
     state.avatar = created;
     if (pendingConfig.current) created.setConfig(pendingConfig.current);
     appliedConfig.current = pendingConfig.current;
@@ -111,6 +198,7 @@ function Human({
       .ready()
       .then(() => {
         if (!state.alive) return;
+        castShadows(created);
         setAvatar(created);
       })
       .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
@@ -216,6 +304,7 @@ export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, bac
         aria-label={t("stage.aria")}
       >
         <color attach="background" args={[stage]} />
+        {!background && <Room sex={config.sex} height={avatarHeight} controls={controls} />}
         <StudioEnvironment />
         <hemisphereLight args={["#ffffff", "#b9b2a6", 0.35]} />
         <directionalLight
@@ -233,7 +322,7 @@ export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, bac
         />
         <directionalLight position={[-3, 3, -2.5]} intensity={0.9} color="#d8e4ff" />
         <Human config={config} outfit={outfit} onAvatar={handlers.onAvatar} onError={handlers.onError} />
-        <ContactShadows position={[0, 0.001, 0]} opacity={0.42} scale={3} blur={2.6} far={1.6} resolution={512} frames={1} />
+        {status === "ready" && <FloorShadow />}
         <CameraRig view={view} height={avatarHeight} controls={controls} />
         <OrbitControls
           ref={controls}
