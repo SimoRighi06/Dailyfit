@@ -24,7 +24,7 @@ const nextConfig: NextConfig = {
       { source: "/models/u2netp.onnx", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Copertina e stanze: il nome o l URL contiene una versione, quindi possono restare in cache a lungo.
       { source: "/hero/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
-      { source: "/rooms/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
+      { source: "/stage/:file*", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
       // Corpi dell avatar (GLB di Blender): l URL ha una versione (?v=), quindi possono restare in cache a lungo.
       { source: "/avatar/:file([a-z-]+).glb", headers: [{ key: "Cache-Control", value: "public, max-age=31536000, immutable" }] },
     ];
