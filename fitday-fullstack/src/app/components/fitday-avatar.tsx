@@ -17,6 +17,7 @@ type View = "body" | "face";
 
 export type FitdayAvatarProps = {
   config: AvatarConfig;
+  /** undefined = il look si sta ancora caricando: l'avatar aspetta un momento invece di comparire svestito. */
   outfit?: Outfit;
   height?: number | string;
   /** Mostra i comandi (inquadratura, rotazione, foto). */
@@ -50,6 +51,9 @@ function sway(avatar: GlbHuman, t: number) {
 function castShadows(avatar: GlbHuman) {
   avatar.root.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
 }
+
+const LOOK_WAIT_MS = 6000;
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, Math.max(0, ms)));
 
 /** Compila gli shader senza fermare la pagina: il primo disegno di un materiale altrimenti la blocca a lungo sui telefoni. */
 async function prepareObject(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D) {
@@ -199,6 +203,8 @@ function Human({
   const get = useThree((s) => s.get);
   const pendingConfig = useRef<AvatarConfig | null>(config);
   const appliedConfig = useRef<AvatarConfig | null>(null);
+  const latestOutfit = useRef(outfit);
+  useEffect(() => { latestOutfit.current = outfit; }, [outfit]);
 
   useEffect(() => {
     const state: { alive: boolean; avatar: GlbHuman | null } = { alive: true, avatar: null };
@@ -216,6 +222,12 @@ function Human({
     created
       .ready()
       .then(async () => {
+        // Il primo look compare già completo di foto; con una rete lenta si mostra comunque.
+        const limit = performance.now() + LOOK_WAIT_MS;
+        while (state.alive && !latestOutfit.current && performance.now() < limit) await pause(50);
+        if (!state.alive) return;
+        created.setOutfit(latestOutfit.current ?? {});
+        await Promise.race([created.dressed(), pause(limit - performance.now())]);
         castShadows(created);
         await prepare(created.root);
         if (!state.alive) return;

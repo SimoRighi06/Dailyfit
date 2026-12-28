@@ -192,7 +192,7 @@ export function DashboardClient() {
               {avatar.hasCustomModel ? (
                 <AvatarViewer key={avatar.modelUrl} height={390} modelUrl={avatar.modelUrl} avatar={avatar.config} dress={dress} />
               ) : (
-                <FitdayAvatar height={390} config={avatar.config} outfit={wearToday} toolbar={false} />
+                <FitdayAvatar height={390} config={avatar.config} outfit={pending ? undefined : wearToday} toolbar={false} />
               )}
             </div>
             <div className="dashboard-today-copy">

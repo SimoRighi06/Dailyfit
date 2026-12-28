@@ -197,7 +197,7 @@ function AvatarStudio() {
               shoePhoto={garmentImageUrl(worn.shoes)}
             />
           ) : (
-            <FitdayAvatar height="min(78vh, 680px)" config={avatar.config} outfit={wear} onCapture={setCapture} />
+            <FitdayAvatar height="min(78vh, 680px)" config={avatar.config} outfit={loading ? undefined : wear} onCapture={setCapture} />
           )}
         </section>
 

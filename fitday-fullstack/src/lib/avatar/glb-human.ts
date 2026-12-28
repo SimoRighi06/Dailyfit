@@ -128,8 +128,10 @@ const BASE_LAYER = {
 } satisfies Record<string, WearableGarment>;
 
 type Part = { name: string; object: THREE.Object3D | null; failed: boolean };
-/** `fitted` = la mesh 3D del capo ha sostituito il guscio provvisorio. */
-type GarmentMesh = { key: string; garment: WearableGarment; fitted?: boolean; mesh: THREE.Mesh; uniforms: ReturnType<typeof garmentMaterial>["uniforms"] };
+/** Oltre questa attesa il capo si mostra comunque, con il solo colore. */
+const PHOTO_WAIT_MS = 6000;
+/** `fitted` = la mesh 3D del capo ha sostituito il guscio provvisorio. `done` = capo con foto: si risolve quando può essere mostrato. */
+type GarmentMesh = { key: string; garment: WearableGarment; fitted?: boolean; done?: Promise<void>; mesh: THREE.Mesh; uniforms: ReturnType<typeof garmentMaterial>["uniforms"] };
 
 const gltfCache = new Map<AvatarSex, Promise<THREE.Object3D>>();
 function loadModel(sex: AvatarSex) {
@@ -223,6 +225,8 @@ export class GlbHuman {
   private model: THREE.Object3D | null = null;
   private skin: THREE.Mesh | null = null;
   private garments = new Map<string, GarmentMesh>();
+  /** Capi che restano addosso finché quello nuovo, con foto, non è pronto: così non si vede mai un capo provvisorio del colore sbagliato. */
+  private replaced = new Map<string, GarmentMesh>();
   private parts: Record<"hair" | "shoes", Part | null> = { hair: null, shoes: null };
   private disposed = false;
   private loadingSex: AvatarSex | null = null;
@@ -243,6 +247,11 @@ export class GlbHuman {
   setOutfit(outfit: Outfit) {
     this.outfit = outfit;
     this.rebuildGarments();
+  }
+
+  /** Si risolve quando tutti i capi con foto indossati ora sono pronti. */
+  async dressed() {
+    await Promise.all([...this.garments.values()].map((gm) => gm.done));
   }
 
   async ready() {
@@ -292,7 +301,7 @@ export class GlbHuman {
   private applyConfig() {
     if (!this.model || !this.cfg) return;
     applyAvatarConfig(this.model, this.cfg);
-    for (const gm of this.garments.values()) this.fitMorphs(gm.mesh);
+    for (const gm of [...this.garments.values(), ...this.replaced.values()]) this.fitMorphs(gm.mesh);
     for (const part of Object.values(this.parts)) if (part?.object) applyAvatarConfig(part.object, this.cfg);
     const style = this.cfg.hairStyle;
     this.setPart("hair", style === "bald" ? null : `hair-${style}`);
@@ -386,12 +395,26 @@ export class GlbHuman {
   }
 
   private clearGarments() {
-    for (const gm of this.garments.values()) {
-      this.root.remove(gm.mesh);
-      gm.mesh.geometry.dispose();
-      (gm.mesh.material as THREE.Material).dispose();
-    }
+    for (const gm of [...this.garments.values(), ...this.replaced.values()]) this.dropGarment(gm);
     this.garments.clear();
+    this.replaced.clear();
+  }
+
+  private dropGarment(gm: GarmentMesh) {
+    this.root.remove(gm.mesh);
+    gm.mesh.geometry.dispose();
+    (gm.mesh.material as THREE.Material).dispose();
+  }
+
+  /** Mostra il capo nuovo e toglie quello che copriva l'attesa. */
+  private reveal(key: string, gm: GarmentMesh) {
+    if (this.disposed || this.garments.get(key) !== gm || gm.mesh.visible) return;
+    gm.mesh.visible = true;
+    const old = this.replaced.get(key);
+    if (old) this.dropGarment(old);
+    this.replaced.delete(key);
+    this.updateSkin();
+    this.onChange?.();
   }
 
   private updateShoes() {
@@ -404,7 +427,7 @@ export class GlbHuman {
     if (!this.skin || !this.cfg) return;
     const sex = this.cfg.sex, H = sexHeight(sex), m = MARKS[sex];
     const pos = this.skin.geometry.getAttribute("position"), hide = this.skin.geometry.getAttribute("aHide") as THREE.BufferAttribute;
-    const cuts = [...this.garments.values()].filter((gm) => gm.fitted).map((gm) => specFor(gm.garment, sex)?.cut);
+    const cuts = [...this.garments.values(), ...this.replaced.values()].filter((gm) => gm.fitted && gm.mesh.visible).map((gm) => specFor(gm.garment, sex)?.cut);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i), y = pos.getY(i);
       const arm = Math.abs(x) > m.armX && y > (m.crotch + 0.05) * H;
@@ -425,13 +448,18 @@ export class GlbHuman {
     if (!wanted.has("top") && sex === "female") wanted.set("top", BASE_LAYER.bra);
     if (!wanted.has("bottom")) wanted.set("bottom", BASE_LAYER.shorts);
 
+    const firstLook = this.garments.size === 0; // corpo appena caricato: qualcosa addosso serve subito
     for (const [key, gm] of this.garments) {
       const w = wanted.get(key);
       if (!w || w.id !== gm.garment.id || w.color !== gm.garment.color || w.fit !== gm.garment.fit || w.photoUrl?.split("?")[0] !== gm.garment.photoUrl?.split("?")[0]) {
-        this.root.remove(gm.mesh);
-        gm.mesh.geometry.dispose();
-        (gm.mesh.material as THREE.Material).dispose();
         this.garments.delete(key);
+        if (w && gm.mesh.visible && this.waitsForPhoto(w, sex)) this.replaced.set(key, gm);
+        else this.dropGarment(gm);
+        const old = this.replaced.get(key);
+        if (old && old !== gm && !(w && this.waitsForPhoto(w, sex))) {
+          this.dropGarment(old);
+          this.replaced.delete(key);
+        }
       }
     }
     for (const [key, g] of wanted) {
@@ -443,13 +471,18 @@ export class GlbHuman {
       this.garments.set(key, gm);
       this.root.add(gm.mesh);
       const model = modelOf(g);
+      const waits = this.waitsForPhoto(g, sex);
+      gm.mesh.visible = !waits || firstLook;
+      const show = () => this.reveal(key, gm);
+      if (waits) setTimeout(show, PHOTO_WAIT_MS);
       if (model) {
-        void this.dressModel(key, gm, model, sex);
+        const work = this.dressModel(key, gm, model, sex).then(show);
+        if (waits) gm.done = work;
         continue;
       }
       if (spec.photo && g.photoUrl) {
         const url = g.photoUrl;
-        loadGarmentPhoto(url)
+        gm.done = loadGarmentPhoto(url)
           .then((photo) => {
             if (this.disposed || this.garments.get(key) !== gm) return;
             gm.uniforms.uMap.value = photo.texture;
@@ -459,11 +492,16 @@ export class GlbHuman {
           })
           .catch(() => {
             /* senza foto resta l'indumento di base del colore del capo */
-          });
+          })
+          .then(show);
       }
     }
     this.updateSkin();
     this.onChange?.();
+  }
+
+  private waitsForPhoto(g: WearableGarment, sex: AvatarSex) {
+    return Boolean(g.photoUrl && specFor(g, sex)?.photo);
   }
 
   /**
@@ -472,6 +510,9 @@ export class GlbHuman {
    */
   private async dressModel(key: string, gm: GarmentMesh, model: string, sex: AvatarSex) {
     const current = () => !this.disposed && this.sex === sex && this.garments.get(key) === gm;
+    // Foto e modello insieme, non uno dopo l'altro.
+    const photoReady = gm.garment.photoUrl ? loadGarmentPhoto(gm.garment.photoUrl) : null;
+    photoReady?.catch(() => undefined); // l'errore si gestisce più sotto, quando serve la foto
     try {
       const scene = await loadPart(model, sex);
       if (!current()) return;
@@ -496,6 +537,7 @@ export class GlbHuman {
       await this.prepare?.(mesh);
       if (!current()) { geo.dispose(); return; }
       this.fitMorphs(mesh);
+      mesh.visible = gm.mesh.visible;
       this.root.remove(gm.mesh);
       gm.mesh.geometry.dispose();
       gm.mesh = mesh;
@@ -504,10 +546,9 @@ export class GlbHuman {
       this.root.add(mesh);
       this.onChange?.();
 
-      const url = gm.garment.photoUrl;
       const flat = source.userData.landmarks as number[] | undefined;
-      if (!url || (!flat && !pants)) return;
-      const photo = await loadGarmentPhoto(url);
+      if (!photoReady || (!flat && !pants)) return;
+      const photo = await photoReady;
       if (!current()) return;
       const points = findPoints(gm.garment, photo.mask);
       const onModel = flat ? points.map((_, i): Point => [flat[i * 2], flat[i * 2 + 1]]) : pantsModelPoints(pos.array, hem);
