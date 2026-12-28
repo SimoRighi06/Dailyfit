@@ -56,7 +56,7 @@ export async function GET(_request: Request, { params }: Ctx) {
 
     const [garments, outfits] = await Promise.all([
       withSignedUrls(auth.supabase, garmentsResult.data ?? []),
-      mapOutfits(auth.supabase, outfitsResult.data ?? []),
+      mapOutfits(outfitsResult.data ?? []),
     ]);
     await writeAdminAudit(auth.supabase, auth.actor.id, targetId, "view", "user_content");
 

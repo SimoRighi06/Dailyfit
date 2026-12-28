@@ -15,6 +15,9 @@ const MAX_JSON_BYTES = 32 * 1024;
 const MAX_MULTIPART_BYTES = MAX_PHOTO + 256 * 1024;
 
 
+/** Capo già scontornato per l'avatar, salvato accanto alla foto: `<uid>/<uuid>.wear1.jpg` (vedi garment-photo.ts). */
+export const wearPath = (photoPath: string) => photoPath.replace(/\.(jpg|png|webp)$/i, ".wear1.jpg");
+
 /** Percorso foto generato dal server per questo utente: `<uid>/<uuid>.<ext>`. */
 export function isOwnPhotoPath(path: string, userId: string) {
   return PHOTO_PATH_RE.test(path) && path.startsWith(`${userId}/`);
@@ -70,12 +73,12 @@ export async function uploadPhoto(supabase: SupabaseClient, userId: string, phot
   const head = new Uint8Array(await photo.slice(0, 12).arrayBuffer());
   if (sniffImage(head) !== ext) return { error: "Formato non supportato: usa JPG, PNG o WebP." };
   const path = `${userId}/${crypto.randomUUID()}.${ext}`;
-  const { error } = await supabase.storage.from(GARMENT_BUCKET).upload(path, photo, { contentType: photo.type, upsert: false });
+  const { error } = await supabase.storage.from(GARMENT_BUCKET).upload(path, photo, { contentType: photo.type, cacheControl: "31536000", upsert: false });
   if (error) { console.error("[garments upload]", error.message); return { error: "Caricamento della foto non riuscito." }; }
   return { path };
 }
 
-function sniffImage(b: Uint8Array): string | null {
+export function sniffImage(b: Uint8Array): string | null {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "jpg";
   if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "png";
   const ascii = (from: number, to: number) => String.fromCharCode(...b.slice(from, to));

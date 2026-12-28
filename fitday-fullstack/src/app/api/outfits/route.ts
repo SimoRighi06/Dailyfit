@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, requireUser, serverError, UUID_RE, withSignedUrls } from "@/lib/server/api";
+import { apiError, requireUser, serverError, UUID_RE, withPhotoUrl } from "@/lib/server/api";
 import { OUTFIT_SELECT, isIsoDate, mapOutfits } from "@/lib/server/outfits";
 import type { Garment } from "@/types/wardrobe";
 
@@ -10,7 +10,7 @@ export async function GET() {
     const { supabase, user } = auth;
     const { data, error } = await supabase.from("outfits").select(OUTFIT_SELECT).eq("user_id", user.id).order("outfit_date", { ascending: false });
     if (error) return serverError("GET outfits", error);
-    return NextResponse.json({ outfits: await mapOutfits(supabase, data ?? []) });
+    return NextResponse.json({ outfits: mapOutfits(data ?? []) });
   } catch (e) { return serverError("GET outfits", e); }
 }
 
@@ -41,6 +41,6 @@ export async function POST(request: Request) {
     if (dErr) return serverError("POST outfits items delete", dErr);
     const { error: iErr } = await supabase.from("outfit_items").insert(ids.map((id) => ({ outfit_id: outfit.id, garment_id: id })));
     if (iErr) return serverError("POST outfits items", iErr);
-    return NextResponse.json({ outfit: { ...outfit, items: await withSignedUrls(supabase, garments as Garment[]) } });
+    return NextResponse.json({ outfit: { ...outfit, items: (garments as Garment[]).map(withPhotoUrl) } });
   } catch (e) { return serverError("POST outfits", e); }
 }

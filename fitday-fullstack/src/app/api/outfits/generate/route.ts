@@ -77,7 +77,7 @@ export async function POST(request: Request) {
 
     const { data: saved, error: sErr } = await supabase.from("outfits").select(OUTFIT_SELECT).eq("id", outfit.id).single();
     if (sErr || !saved) return serverError("generate reload", sErr);
-    const [mapped] = await mapOutfits(supabase, [saved]);
+    const [mapped] = mapOutfits([saved]);
     return NextResponse.json({ outfit: mapped, source: result.source, missing: [] });
   } catch (e) { return serverError("generate", e); }
 }

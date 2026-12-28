@@ -7,9 +7,9 @@ import type { AvatarConfig, AvatarSex } from "@/lib/avatar-config";
  * Le shape key vanno da 0 a 1; l'altezza di base è quella del modello neutro.
  */
 
-export const GLB_URL = { male: "/avatar/male.glb?v=4", female: "/avatar/female.glb?v=4" } as const;
+export const GLB_URL = { male: "/avatar/male.glb?v=5", female: "/avatar/female.glb?v=5" } as const;
 /** Capi, scarpe e capelli 3D (cartella cad/): un file per variante, con le stesse shape key del corpo. Cambiando i file, alzare la versione. */
-export const modelUrl = (name: string, sex: AvatarSex) => `/avatar/${name}-${sex}.glb?v=3`;
+export const modelUrl = (name: string, sex: AvatarSex) => `/avatar/${name}-${sex}.glb?v=4`;
 export const BASE_HEIGHT_CM = { male: 173, female: 159 } as const;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));

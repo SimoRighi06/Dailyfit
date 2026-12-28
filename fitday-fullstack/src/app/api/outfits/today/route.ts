@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { buildRuleOutfit, daySeed } from "@/lib/outfit-engine";
-import { requireUser, serverError, withSignedUrls } from "@/lib/server/api";
+import { requireUser, serverError, withPhotoUrl } from "@/lib/server/api";
 import { OUTFIT_SELECT, isIsoDate, mapOutfits } from "@/lib/server/outfits";
 import { userWeather } from "@/lib/server/weather";
 import { garmentsForWeather, weatherText } from "@/lib/weather";
@@ -18,7 +18,7 @@ export async function GET(request: Request) {
     const { data: saved, error } = await supabase.from("outfits").select(OUTFIT_SELECT).eq("user_id", user.id).eq("outfit_date", date).maybeSingle();
     if (error) return serverError("GET today", error);
     if (saved) {
-      const [outfit] = await mapOutfits(supabase, [saved]);
+      const [outfit] = mapOutfits([saved]);
       return NextResponse.json({ outfit });
     }
 
@@ -40,7 +40,7 @@ export async function GET(request: Request) {
         occasion: "everyday",
         weather_summary: weather ? weatherText(weather, "it") : null,
         created_at: new Date().toISOString(),
-        items: await withSignedUrls(supabase, preview.items),
+        items: preview.items.map(withPhotoUrl),
       },
       missing: preview.missing,
     });

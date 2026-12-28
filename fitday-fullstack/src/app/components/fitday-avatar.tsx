@@ -51,6 +51,18 @@ function castShadows(avatar: GlbHuman) {
   avatar.root.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
 }
 
+/** Compila gli shader senza fermare la pagina: il primo disegno di un materiale altrimenti la blocca a lungo sui telefoni. */
+async function prepareObject(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, object: THREE.Object3D) {
+  gl.compile(object, camera, scene);
+  type Program = { isReady?: () => boolean } | undefined;
+  const programs = new Set<Program>();
+  object.traverse((o) => {
+    if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) programs.add((gl.properties.get(m) as { currentProgram?: Program }).currentProgram);
+  });
+  const limit = performance.now() + 4000;
+  while (performance.now() < limit && [...programs].some((p) => p?.isReady && !p.isReady())) await new Promise((r) => setTimeout(r, 16));
+}
+
 type Goal = { target: THREE.Vector3; dist: number; lift: number; moving: boolean; snap: boolean };
 
 function setGoal(goal: Goal, camera: THREE.Camera, view: View, height: number) {
@@ -94,7 +106,7 @@ function loadRoom(scene: THREE.Scene, sex: AvatarConfig["sex"]) {
   let alive = true;
   let room: THREE.Texture | null = null;
   const previous = scene.background;
-  new THREE.TextureLoader().load(`/rooms/room-${sex}.webp`, (texture) => {
+  new THREE.TextureLoader().load(`/rooms/room-${sex}.webp?v=1`, (texture) => {
     if (!alive) { texture.dispose(); return; }
     texture.colorSpace = THREE.SRGBColorSpace;
     room = texture;
@@ -184,6 +196,7 @@ function Human({
 }) {
   const [avatar, setAvatar] = useState<GlbHuman | null>(null);
   const invalidate = useThree((s) => s.invalidate);
+  const get = useThree((s) => s.get);
   const pendingConfig = useRef<AvatarConfig | null>(config);
   const appliedConfig = useRef<AvatarConfig | null>(null);
 
@@ -191,14 +204,21 @@ function Human({
     const state: { alive: boolean; avatar: GlbHuman | null } = { alive: true, avatar: null };
     const created = new GlbHuman();
     created.onChange = () => { castShadows(created); invalidate(); };
+    const prepare = async (object: THREE.Object3D) => {
+      if (!state.alive) return;
+      const { gl, scene, camera } = get();
+      await prepareObject(gl, scene, camera, object);
+    };
+    created.prepare = prepare;
     state.avatar = created;
     if (pendingConfig.current) created.setConfig(pendingConfig.current);
     appliedConfig.current = pendingConfig.current;
     created
       .ready()
-      .then(() => {
-        if (!state.alive) return;
+      .then(async () => {
         castShadows(created);
+        await prepare(created.root);
+        if (!state.alive) return;
         setAvatar(created);
       })
       .catch((e: unknown) => onError(e instanceof Error ? e.message : String(e)));
@@ -206,7 +226,7 @@ function Human({
       state.alive = false;
       state.avatar?.dispose();
     };
-  }, [invalidate, onError]);
+  }, [invalidate, get, onError]);
 
   // La configurazione arriva anche 60 volte al secondo dagli slider: si applica al massimo una volta per frame.
   useEffect(() => { pendingConfig.current = config; }, [config]);
@@ -300,6 +320,7 @@ export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, bac
           glRef.current = gl;
           gl.toneMapping = THREE.NeutralToneMapping;
           gl.toneMappingExposure = 1.0;
+          gl.debug.checkShaderErrors = process.env.NODE_ENV !== "production"; // il controllo aspetta la scheda grafica
         }}
         aria-label={t("stage.aria")}
       >

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, requireUser, serverError, UUID_RE, withSignedUrl } from "@/lib/server/api";
+import { apiError, requireUser, serverError, UUID_RE, withPhotoUrl } from "@/lib/server/api";
 import { getUserPlan } from "@/lib/server/billing";
 import { PLAN_LIMITS } from "@/lib/plans";
 import { readPayload, uploadPhoto, validateGarment } from "@/lib/server/garment-input";
@@ -17,7 +17,7 @@ export async function GET(_req: Request, { params }: Ctx) {
     const { data, error } = await supabase.from("garments").select("*").eq("id", id).eq("user_id", user.id).maybeSingle();
     if (error) return serverError("GET garment", error);
     if (!data) return apiError("Capo non trovato.", 404);
-    return NextResponse.json({ garment: await withSignedUrl(supabase, data as Garment) });
+    return NextResponse.json({ garment: withPhotoUrl(data as Garment) });
   } catch (e) { return serverError("GET garment", e); }
 }
 
@@ -71,7 +71,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
     const { data, error } = await supabase.from("garments").update(patch).eq("id", id).eq("user_id", user.id).select().maybeSingle();
     if (error) return serverError("PATCH garment", error);
     if (!data) return apiError("Capo non trovato.", 404);
-    return NextResponse.json({ garment: await withSignedUrl(supabase, data as Garment) });
+    return NextResponse.json({ garment: withPhotoUrl(data as Garment) });
   } catch (e) { return serverError("PATCH garment", e); }
 }
 

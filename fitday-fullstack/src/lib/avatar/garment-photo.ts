@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { photoUrl } from "@/lib/garment-utils";
 import { garmentMask, screenshotCrop } from "./garment-cutout";
 
 /**
@@ -7,7 +8,8 @@ import { garmentMask, screenshotCrop } from "./garment-cutout";
  *     se il modello non è disponibile, ripiega sul flood-fill dai bordi (buono solo su sfondo uniforme);
  *  2. ritaglia sul capo;
  *  3. "allarga" i colori del capo dove c'era lo sfondo (push-pull), per non avere aloni sui bordi della mesh;
- *  4. calcola il colore medio, usato per fianchi e retro del capo.
+ *  4. calcola il colore medio, usato per fianchi e retro del capo;
+ *  5. salva il risultato accanto alla foto (/api/garments/wear): si fa una volta sola, poi si scarica già pronto.
  */
 
 export type GarmentPhoto = {
@@ -162,7 +164,7 @@ function floodFillBackground(d: Uint8ClampedArray, W: number, H: number): Uint8A
   return isBack;
 }
 
-async function process(url: string): Promise<GarmentPhoto> {
+async function process(url: string): Promise<Processed> {
   const img = await loadImage(url);
   // foto originale senza le eventuali barre nere di uno screenshot
   const original = document.createElement("canvas");
@@ -186,6 +188,7 @@ async function process(url: string): Promise<GarmentPhoto> {
 
   // 1. maschera capo/sfondo
   let isBack: Uint8Array;
+  let ai = true;
   try {
     const alpha = await garmentMask(canvas, url.split("?")[0]);
     isBack = new Uint8Array(W * H);
@@ -198,6 +201,7 @@ async function process(url: string): Promise<GarmentPhoto> {
   } catch (e) {
     console.warn("Scontorno AI non riuscito, uso quello semplice:", e);
     isBack = floodFillBackground(d, W, H);
+    ai = false;
   }
   // isole minuscole (rumore JPEG, granelli nello sfondo): diventano sfondo; resta solo ciò che è "grande"
   const label = new Int32Array(W * H).fill(-1);
@@ -295,22 +299,95 @@ async function process(url: string): Promise<GarmentPhoto> {
   }
   octx.putImageData(outData, 0, 0);
 
-  const texture = new THREE.CanvasTexture(out);
+  const average = new THREE.Color().setRGB(n ? sr / n / 255 : 0.5, n ? sg / n / 255 : 0.5, n ? sb / n / 255 : 0.5, THREE.SRGBColorSpace);
+  const mask = { data: silhouette, width: cw, height: ch };
+  return { photo: { texture: garmentTexture(out), average, aspect: cw / ch, cutout, mask }, canvas: out, ai };
+}
+
+type Processed = { photo: GarmentPhoto; canvas: HTMLCanvasElement; /** false = scontorno di riserva: non si salva */ ai: boolean };
+
+function garmentTexture(canvas: HTMLCanvasElement) {
+  const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
-  const average = new THREE.Color().setRGB(n ? sr / n / 255 : 0.5, n ? sg / n / 255 : 0.5, n ? sb / n / 255 : 0.5, THREE.SRGBColorSpace);
-  return { texture, average, aspect: cw / ch, cutout, mask: { data: silhouette, width: cw, height: ch } };
+  return texture;
+}
+
+/* Capo già pronto: un solo JPEG con i colori sopra e la sagoma sotto, separati da una fascia vuota
+   (così la compressione non mescola le due parti). Cambiando il formato, alzare la versione "wear1" anche sul server. */
+const GAP = 16;
+const PHOTO_RE = /^\/photo\/([0-9a-f-]{36}\/[0-9a-f-]{36})\.(jpg|png|webp)(?:\?|$)/i;
+
+async function loadSaved(url: string): Promise<GarmentPhoto | null> {
+  const response = await fetch(url);
+  if (!response.ok) return null;
+  const image = await createImageBitmap(await response.blob());
+  const width = image.width, height = (image.height - GAP) / 2;
+  if (!Number.isInteger(height) || height < 8) return null;
+  const sheet = document.createElement("canvas");
+  sheet.width = width;
+  sheet.height = image.height;
+  const context = sheet.getContext("2d", { willReadFrequently: true });
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const target = canvas.getContext("2d");
+  if (!context || !target) return null;
+  context.drawImage(image, 0, 0);
+  target.drawImage(image, 0, 0);
+  image.close();
+  const colors = context.getImageData(0, 0, width, height).data;
+  const shape = context.getImageData(0, height + GAP, width, height).data;
+  const data = new Uint8Array(width * height);
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (shape[i * 4] < 128) continue;
+    data[i] = 1;
+    r += colors[i * 4]; g += colors[i * 4 + 1]; b += colors[i * 4 + 2]; n++;
+  }
+  if (!n) return null;
+  const average = new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace);
+  return { texture: garmentTexture(canvas), average, aspect: width / height, cutout: n < data.length, mask: { data, width, height } };
+}
+
+async function save(path: string, { photo, canvas }: Processed) {
+  const { data, width, height } = photo.mask;
+  const sheet = document.createElement("canvas");
+  sheet.width = width;
+  sheet.height = height * 2 + GAP;
+  const context = sheet.getContext("2d");
+  if (!context) return;
+  context.drawImage(canvas, 0, 0);
+  const shape = context.createImageData(width, height);
+  for (let i = 0; i < data.length; i++) {
+    shape.data[i * 4] = shape.data[i * 4 + 1] = shape.data[i * 4 + 2] = data[i] ? 255 : 0;
+    shape.data[i * 4 + 3] = 255;
+  }
+  context.putImageData(shape, 0, height + GAP);
+  const blob = await new Promise<Blob | null>((resolve) => sheet.toBlob(resolve, "image/jpeg", 0.9));
+  if (blob) await fetch(`/api/garments/wear?photo=${encodeURIComponent(path)}`, { method: "PUT", headers: { "Content-Type": "image/jpeg" }, body: blob });
+}
+
+async function load(url: string): Promise<GarmentPhoto> {
+  const own = url.match(PHOTO_RE);
+  if (!own) return (await process(url)).photo;
+  const saved = await loadSaved(`/photo/${own[1]}.wear1.jpg`).catch(() => null);
+  if (saved) return saved;
+  const path = `${own[1]}.${own[2]}`;
+  const result = await process(photoUrl(path, 1600));
+  if (result.ai) void save(path, result).catch(() => undefined); // si riproverà alla prossima visita
+  return result.photo;
 }
 
 /** Elabora (una sola volta per URL) la foto di un capo. */
 export function loadGarmentPhoto(url: string): Promise<GarmentPhoto> {
-  // Gli URL firmati cambiano a ogni richiesta API: la cache usa il percorso senza query string.
+  // La stessa foto può avere misure diverse (?w=): la cache usa il percorso senza query string.
   const key = url.split("?")[0];
   let p = cache.get(key);
   if (!p) {
-    p = process(url).catch((e) => {
+    p = load(url).catch((e) => {
       cache.delete(key);
       throw e;
     });

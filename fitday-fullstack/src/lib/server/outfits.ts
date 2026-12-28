@@ -1,18 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { withSignedUrls } from "@/lib/server/api";
+import { withPhotoUrl } from "@/lib/server/api";
 import type { Garment, Outfit } from "@/types/wardrobe";
 
 export const OUTFIT_SELECT = "*, outfit_items(garment_id, garments(*))";
 
 type OutfitRow = Outfit & { outfit_items?: { garments: Garment | null }[] };
 
-/** Flattens outfit_items → items and signs every photo URL in one storage call. */
-export async function mapOutfits(supabase: SupabaseClient, rows: OutfitRow[]): Promise<Outfit[]> {
-  const all = rows.flatMap((o) => (o.outfit_items ?? []).map((oi) => oi.garments).filter((g): g is Garment => Boolean(g)));
-  const signed = new Map((await withSignedUrls(supabase, all)).map((g) => [g.id, g]));
+/** Flattens outfit_items → items, each with its photo URL. */
+export function mapOutfits(rows: OutfitRow[]): Outfit[] {
   return rows.map(({ outfit_items, ...o }) => ({
     ...o,
-    items: (outfit_items ?? []).map((oi) => (oi.garments ? signed.get(oi.garments.id) : undefined)).filter((g): g is Garment => Boolean(g)),
+    items: (outfit_items ?? []).map((oi) => (oi.garments ? withPhotoUrl(oi.garments) : undefined)).filter((g): g is Garment => Boolean(g)),
   }));
 }
 

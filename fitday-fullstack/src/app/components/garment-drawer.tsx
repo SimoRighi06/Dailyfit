@@ -4,6 +4,8 @@ import { X, Pencil, Trash2, ImagePlus, Check } from "lucide-react";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES, type Garment, type GarmentCategory, type GarmentFit, type LaundryStatus } from "@/types/wardrobe";
 import { categoryInitials, colorHex, garmentImageUrl, LAUNDRY_META, safeJson } from "@/lib/garment-utils";
 import { categoryTranslationKey, fitTranslationKey, localizeApiMessage, statusTranslationKey, useI18n } from "@/lib/i18n";
+import { prepareWear } from "@/lib/avatar/prepare-wear";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 
 export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
@@ -41,9 +43,10 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
 
   if (!garment) return null;
 
-  function pickPhoto(f: File | null) {
-    if (!f) return;
-    if (!f.type.startsWith("image/")) { setError(t("wardrobe.imageOnly")); return; }
+  async function pickPhoto(picked: File | null) {
+    if (!picked) return;
+    if (!picked.type.startsWith("image/")) { setError(t("wardrobe.imageOnly")); return; }
+    const f = await shrinkPhoto(picked);
     if (f.size > 5 * 1024 * 1024) { setError(t("wardrobe.photoTooBig")); return; }
     setError(""); setRemovePhoto(false); setNewPhoto(f); setPreview(URL.createObjectURL(f));
   }
@@ -77,6 +80,7 @@ export function GarmentDrawer({ garment, onClose, onSaved, onDeleted }: {
       }
       const payload = await safeJson(res);
       if (!res.ok || !payload?.garment) throw new Error(apiText(payload?.error, res.status));
+      if (newPhoto) prepareWear(payload.garment);
       onSaved(payload.garment); setEditing(false); setNewPhoto(null); setRemovePhoto(false); setPreview(garmentImageUrl(payload.garment));
     } catch (err: unknown) { setError(err instanceof Error ? err.message : t("wardrobe.unexpectedError")); console.error("💥 [drawer] save:", err); }
     finally { setBusy(false); }

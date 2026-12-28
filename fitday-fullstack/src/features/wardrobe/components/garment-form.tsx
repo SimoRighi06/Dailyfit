@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { ImagePlus, Plus, X } from "lucide-react";
+import { prepareWear } from "@/lib/avatar/prepare-wear";
+import { shrinkPhoto } from "@/lib/shrink-photo";
 import Image from "next/image";
 import { GARMENT_CATEGORIES, GARMENT_FITS, LAUNDRY_STATUSES, type Garment, type GarmentCategory, type GarmentFit, type LaundryStatus } from "@/types/wardrobe";
 import { safeJson } from "@/lib/garment-utils";
@@ -31,12 +33,13 @@ export function GarmentForm({ onCreated, onNotify }: {
     if (photoPreview?.startsWith("blob:")) URL.revokeObjectURL(photoPreview);
   }, [photoPreview]);
 
-  function pickPhoto(file: File | null) {
-    if (!file) return;
-    if (!file.type.startsWith("image/")) {
+  async function pickPhoto(picked: File | null) {
+    if (!picked) return;
+    if (!picked.type.startsWith("image/")) {
       setFormError(t("wardrobe.imageOnly"));
       return;
     }
+    const file = await shrinkPhoto(picked);
     if (file.size > 5 * 1024 * 1024) {
       setFormError(t("wardrobe.photoTooBig"));
       return;
@@ -88,6 +91,7 @@ export function GarmentForm({ onCreated, onNotify }: {
       setUpsell(false);
 
       onCreated(payload.garment);
+      if (photo) prepareWear(payload.garment);
       setName("");
       setBrand("");
       setColor("");

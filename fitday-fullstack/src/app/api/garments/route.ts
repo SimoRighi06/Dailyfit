@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiError, requireUser, serverError, withSignedUrl, withSignedUrls } from "@/lib/server/api";
+import { apiError, requireUser, serverError, withPhotoUrl } from "@/lib/server/api";
 import { isOwnPhotoPath, readPayload, uploadPhoto, UUID_RE, validateGarment } from "@/lib/server/garment-input";
 import { getUserPlan } from "@/lib/server/billing";
 import { PLAN_LIMITS } from "@/lib/plans";
@@ -12,7 +12,7 @@ export async function GET() {
     const { supabase, user } = auth;
     const { data, error } = await supabase.from("garments").select("*").eq("user_id", user.id).order("created_at", { ascending: false });
     if (error) return serverError("GET garments", error);
-    return NextResponse.json({ garments: await withSignedUrls(supabase, (data ?? []) as Garment[]) });
+    return NextResponse.json({ garments: ((data ?? []) as Garment[]).map(withPhotoUrl) });
   } catch (e) { return serverError("GET garments", e); }
 }
 
@@ -56,6 +56,6 @@ export async function POST(request: Request) {
 
     const { data, error } = await supabase.from("garments").upsert(row, { onConflict: "id" }).select().single();
     if (error) return serverError("POST garments", error);
-    return NextResponse.json({ garment: await withSignedUrl(supabase, data as Garment) });
+    return NextResponse.json({ garment: withPhotoUrl(data as Garment) });
   } catch (e) { return serverError("POST garments", e); }
 }

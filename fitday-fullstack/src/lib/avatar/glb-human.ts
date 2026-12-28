@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadGlb } from "./load-glb";
 import type { AvatarConfig, AvatarSex } from "@/lib/avatar-config";
 import { applyAvatarConfig, GLB_URL, modelUrl } from "./glb-avatar-morphs";
 import { loadGarmentPhoto } from "./garment-photo";
@@ -135,7 +135,7 @@ const gltfCache = new Map<AvatarSex, Promise<THREE.Object3D>>();
 function loadModel(sex: AvatarSex) {
   let p = gltfCache.get(sex);
   if (!p) {
-    p = new GLTFLoader().loadAsync(GLB_URL[sex]).then((g) => g.scene);
+    p = loadGlb(GLB_URL[sex]);
     p.catch(() => gltfCache.delete(sex));
     gltfCache.set(sex, p);
   }
@@ -147,7 +147,7 @@ function loadPart(name: string, sex: AvatarSex) {
   const url = modelUrl(name, sex);
   let p = partCache.get(url);
   if (!p) {
-    p = new GLTFLoader().loadAsync(url).then((g) => g.scene);
+    p = loadGlb(url);
     p.catch(() => partCache.delete(url));
     partCache.set(url, p);
   }
@@ -214,6 +214,8 @@ export class GlbHuman {
   /** Altezza (m) dell'avatar, utile per l'inquadratura. */
   height = 1.75;
   onChange: (() => void) | null = null;
+  /** Prepara gli shader di un oggetto prima che entri in scena, per non bloccare la pagina al primo disegno. */
+  prepare: ((object: THREE.Object3D) => Promise<void>) | null = null;
 
   private cfg: AvatarConfig | null = null;
   private outfit: Outfit = {};
@@ -268,6 +270,7 @@ export class GlbHuman {
     model.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
+      mesh.frustumCulled = false; // l avatar è sempre inquadrato: evita il calcolo degli ingombri con tutte le shape key
       mesh.material = (mesh.material as THREE.Material).clone();
       const matName = (mesh.material as THREE.Material).name;
       if (matName.endsWith("_skin")) {
@@ -313,9 +316,7 @@ export class GlbHuman {
     this.showBodyParts();
     const sex = this.sex;
     loadPart(name, sex)
-      .then((scene) => {
-        if (this.disposed || this.parts[slot] !== part || this.sex !== sex) return;
-        if (part.object) this.dropPart(part.object);
+      .then(async (scene) => {
         const object = scene.clone(true);
         object.traverse((o) => {
           const mesh = o as THREE.Mesh;
@@ -323,6 +324,10 @@ export class GlbHuman {
           mesh.material = (mesh.material as THREE.Material).clone();
           mesh.frustumCulled = false;
         });
+        if (this.cfg) applyAvatarConfig(object, this.cfg);
+        await this.prepare?.(object);
+        if (this.disposed || this.parts[slot] !== part || this.sex !== sex) { this.dropPart(object); return; }
+        if (part.object) this.dropPart(part.object);
         part.object = object;
         this.root.add(object);
         if (this.cfg) applyAvatarConfig(object, this.cfg);
@@ -488,6 +493,9 @@ export class GlbHuman {
       mesh.renderOrder = gm.mesh.renderOrder;
       mesh.frustumCulled = false;
       this.fitMorphs(mesh);
+      await this.prepare?.(mesh);
+      if (!current()) { geo.dispose(); return; }
+      this.fitMorphs(mesh);
       this.root.remove(gm.mesh);
       gm.mesh.geometry.dispose();
       gm.mesh = mesh;
@@ -563,6 +571,7 @@ export class GlbHuman {
     // stesse shape key del corpo: il capo segue ogni morph
     geo.morphAttributes = src.morphAttributes;
     geo.morphTargetsRelative = src.morphTargetsRelative;
+    geo.boundingSphere = src.boundingSphere?.clone() ?? null; // come il corpo: evita il ricalcolo con tutte le shape key
 
     const { material: mat, uniforms } = garmentMaterial(g.color, spec.roughness);
     const mesh = new THREE.Mesh(geo, mat);

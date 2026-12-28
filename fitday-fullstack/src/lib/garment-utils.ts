@@ -2,7 +2,11 @@ import type { Garment, LaundryStatus, Outfit } from "@/types/wardrobe";
 
 export const GARMENT_BUCKET = "garments";
 
-/** The bucket is private: photos are only reachable through the signed URL the API attaches as image_url. */
+/** Lato massimo delle versioni ridotte servite da /photo: schede e scontorno. */
+export const PHOTO_SIZES = [800, 1600] as const;
+export const photoUrl = (path: string, size: (typeof PHOTO_SIZES)[number] = 800) => `/photo/${path}?w=${size}`;
+
+/** The bucket is private: photos are only reachable by their owner, through the URL the API attaches as image_url. */
 export function garmentImageUrl(g?: Pick<Garment, "image_url"> | null): string | null {
   return g?.image_url ?? null;
 }
