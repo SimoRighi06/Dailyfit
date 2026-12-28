@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { buildRuleOutfit, daySeed } from "@/lib/outfit-engine";
 import { requireUser, serverError, withSignedUrls } from "@/lib/server/api";
 import { OUTFIT_SELECT, isIsoDate, mapOutfits } from "@/lib/server/outfits";
+import { userWeather } from "@/lib/server/weather";
+import { garmentsForWeather, weatherText } from "@/lib/weather";
 import type { Garment } from "@/types/wardrobe";
 
 export async function GET(request: Request) {
@@ -21,9 +23,13 @@ export async function GET(request: Request) {
     }
 
     // Nessun look salvato: anteprima stabile per la giornata (non salvata, nessun costo AI).
-    const { data: garments, error: gErr } = await supabase.from("garments").select("*").eq("user_id", user.id).eq("laundry_status", "clean");
+    const [{ data: garments, error: gErr }, weather] = await Promise.all([
+      supabase.from("garments").select("*").eq("user_id", user.id).eq("laundry_status", "clean"),
+      userWeather(date),
+    ]);
     if (gErr) return serverError("GET today garments", gErr);
-    const preview = buildRuleOutfit((garments ?? []) as Garment[], daySeed(date));
+    const clean = (garments ?? []) as Garment[];
+    const preview = buildRuleOutfit(weather ? garmentsForWeather(clean, weather) : clean, daySeed(date), weather);
     return NextResponse.json({
       outfit: {
         id: `preview-${date}`,
@@ -32,7 +38,7 @@ export async function GET(request: Request) {
         title: preview.title,
         rationale: preview.rationale,
         occasion: "everyday",
-        weather_summary: null,
+        weather_summary: weather ? weatherText(weather, "it") : null,
         created_at: new Date().toISOString(),
         items: await withSignedUrls(supabase, preview.items),
       },

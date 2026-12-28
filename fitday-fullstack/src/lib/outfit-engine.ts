@@ -1,3 +1,4 @@
+import { weatherText, type WeatherDay } from "@/lib/weather";
 import type { Garment } from "@/types/wardrobe";
 
 export const TOP_CATEGORIES = ["tshirt", "hoodie", "crewneck"];
@@ -26,7 +27,7 @@ function colorScore(a: Garment, b: Garment) {
  * Rule-based outfit: one top, one bottom, shoes and (if available) socks, using clean garments only.
  * `seed` makes the choice repeatable for a day; pass a random seed to get a new combination.
  */
-export function buildRuleOutfit(garments: Garment[], seed: number) {
+export function buildRuleOutfit(garments: Garment[], seed: number, weather?: WeatherDay | null) {
   const available = garments.filter((g) => g.laundry_status === "clean");
   const tops = available.filter((g) => TOP_CATEGORIES.includes(g.category));
   const bottoms = available.filter((g) => BOTTOM_CATEGORIES.includes(g.category));
@@ -46,9 +47,10 @@ export function buildRuleOutfit(garments: Garment[], seed: number) {
   const missing = [!top && "magliette/felpe", !bottom && "pantaloni/jeans", !shoe && "scarpe"].filter((m): m is string => Boolean(m));
   const items = [top, bottom, sock, shoe].filter((g): g is Garment => Boolean(g));
   const title = top && bottom ? `${top.color} + ${bottom.color}` : "Il tuo look di oggi";
-  const rationale = top && bottom && shoe
+  const reason = top && bottom && shoe
     ? `${top.name} con ${bottom.name} e ${shoe.name}: abbinamento scelto tra i capi puliti, privilegiando un colore con un neutro.`
     : "Combinazione costruita usando soltanto i capi segnati come puliti.";
+  const rationale = weather ? `${reason} Pensato per il meteo del giorno: ${weatherText(weather, "it")}.` : reason;
   return { items, missing, title, rationale, source: "rules" as const };
 }
 

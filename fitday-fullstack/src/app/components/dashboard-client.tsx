@@ -13,6 +13,7 @@ import { useAvatar } from "@/lib/use-avatar";
 import { useSessionUser } from "@/lib/use-session";
 import { signupHref } from "@/lib/safe-next";
 import { Landing, StartButtons } from "@/app/components/landing";
+import { WeatherCard } from "@/app/components/weather-card";
 import { ProNudge } from "@/app/components/pro-nudge";
 import { isOutfitReady, OutfitReadiness } from "@/app/components/outfit-readiness";
 import { categoryInitials, colorHex, garmentImageUrl, safeJson } from "@/lib/garment-utils";
@@ -196,6 +197,7 @@ export function DashboardClient() {
             </div>
             <div className="dashboard-today-copy">
               <span className="dashboard-overline dashboard-overline-dark"><Sparkles size={13} /> {t("dashboard.lookToday")}</span>
+              {user && <WeatherCard date={localDate()} onCityChange={() => void load()} />}
               <h3>{outfit?.title ?? t("dashboard.heroTitleFirst")}</h3>
               <p>{outfit?.rationale ?? t("dashboard.description")}</p>
               <Link className="btn btn-primary" href="/outfits">

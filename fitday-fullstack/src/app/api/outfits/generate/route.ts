@@ -5,6 +5,8 @@ import { PLAN_LIMITS } from "@/lib/plans";
 import { requireUser, serverError } from "@/lib/server/api";
 import { getUserPlan } from "@/lib/server/billing";
 import { DAILY_GENERATION_LIMIT, OUTFIT_SELECT, generationsToday, isIsoDate, mapOutfits } from "@/lib/server/outfits";
+import { userWeather } from "@/lib/server/weather";
+import { garmentsForWeather, weatherText } from "@/lib/weather";
 import type { Garment } from "@/types/wardrobe";
 
 export const runtime = "nodejs";
@@ -52,15 +54,19 @@ export async function POST(request: Request) {
     if (usageErr || !reserved) return serverError("generate usage", usageErr);
     if ((await generationsToday(supabase, user.id, reserved.id)) > dailyLimit) return limitReached();
 
+    // Il meteo restringe la scelta ai capi adatti; se non è disponibile si usano tutti quelli puliti.
+    const weather = await userWeather(date);
+    const suitable = weather ? garmentsForWeather(clean, weather) : clean;
+
     // AI first (if configured), otherwise the colour-aware rules with a fresh seed so "rigenera" changes the look.
-    const ai = limits.aiOutfits ? await generateAiOutfit(clean, occasion, language) : null;
-    const result = ai ?? buildRuleOutfit(clean, Math.floor(Math.random() * 1e9));
+    const ai = limits.aiOutfits ? await generateAiOutfit(suitable, occasion, language, weather) : null;
+    const result = ai ?? buildRuleOutfit(suitable, Math.floor(Math.random() * 1e9), weather);
     if (result.missing.length) {
       return NextResponse.json({ outfit: null, missing: result.missing, error: `Mancano: ${result.missing.join(", ")}. Aggiungi capi puliti di quelle categorie.` }, { status: 400 });
     }
 
     const { data: outfit, error: oErr } = await supabase.from("outfits")
-      .upsert({ user_id: user.id, outfit_date: date, title: result.title, rationale: result.rationale, occasion: occasion ?? "street", weather_summary: null }, { onConflict: "user_id,outfit_date" })
+      .upsert({ user_id: user.id, outfit_date: date, title: result.title, rationale: result.rationale, occasion: occasion ?? "street", weather_summary: weather ? weatherText(weather, language) : null }, { onConflict: "user_id,outfit_date" })
       .select("id").single();
     if (oErr || !outfit) return serverError("generate outfit", oErr);
 

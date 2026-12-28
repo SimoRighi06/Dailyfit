@@ -93,7 +93,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
             </Link>
           ))}
           {isAdmin && (
-            <Link href="/admin" className={`nav-link ${pathname === "/admin" ? "active" : ""}`}>
+            <Link href="/proaccount" target="_blank" className={`nav-link ${pathname === "/proaccount" ? "active" : ""}`}>
               <ShieldCheck size={15} /> Admin
             </Link>
           )}

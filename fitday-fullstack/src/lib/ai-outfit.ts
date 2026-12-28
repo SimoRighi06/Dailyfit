@@ -1,5 +1,6 @@
 import { generateText, Output } from "ai";
 import { z } from "zod";
+import { weatherText, type WeatherDay } from "@/lib/weather";
 import type { Garment } from "@/types/wardrobe";
 
 const aiOutfitSchema = z.object({
@@ -13,7 +14,7 @@ const aiOutfitSchema = z.object({
  * supplied by the server. We validate its choices again before persistence.
  * Returns null when AI is not configured or the result violates constraints.
  */
-export async function generateAiOutfit(garments: Garment[], occasion?: string, language: "it" | "de" | "en" = "it") {
+export async function generateAiOutfit(garments: Garment[], occasion?: string, language: "it" | "de" | "en" = "it", weather?: WeatherDay | null) {
   if (!process.env.AI_GATEWAY_API_KEY || !process.env.AI_MODEL) return null;
   if (garments.length < 3) return null;
 
@@ -30,6 +31,7 @@ export async function generateAiOutfit(garments: Garment[], occasion?: string, l
         "All supplied garments are clean and currently available.",
         "Choose exactly one top (tshirt, hoodie, or crewneck), one bottom (jeans or trousers), one pair of shoes, and socks when available. You may omit socks only if none are supplied.",
         "Do not invent brands, colours, garments, IDs, weather, or context.",
+        weather ? `Weather for the day: ${weatherText(weather, "en")}. Take it into account and mention it without quoting temperatures.` : "The weather is unknown: do not mention it.",
         `Occasion: ${occasion || "everyday casual"}.`,
         `Return concise, useful styling reasoning in ${language === "it" ? "Italian" : language === "de" ? "German" : "English"}.`,
         `Inventory JSON: ${JSON.stringify(inventory)}`,
