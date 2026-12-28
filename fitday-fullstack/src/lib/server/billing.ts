@@ -44,6 +44,18 @@ function isMissingTable(error: { code?: string; message?: string }) {
   return error.code === "PGRST205" || error.code === "42P01" || /could not find the table/i.test(error.message ?? "");
 }
 
+/** Abbonamento Stripe che dà diritto al Pro adesso. */
+export function isSubscriptionActive(sub: Pick<SubscriptionRow, "plan" | "status" | "current_period_end"> | null | undefined) {
+  return sub?.plan === "pro"
+    && ["active", "trialing", "past_due"].includes(sub.status) // past_due: periodo di tolleranza mentre Stripe ritenta il pagamento
+    && (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
+}
+
+/** Pro dato a mano, senza scadenza o non ancora scaduto. */
+export function isGrantActive(grant: { expires_at: string | null } | null | undefined) {
+  return Boolean(grant && (!grant.expires_at || new Date(grant.expires_at).getTime() > Date.now()));
+}
+
 /** Piano effettivo dell'utente (legge la propria riga grazie alla RLS). */
 export async function getUserPlan(supabase: SupabaseClient, userId: string): Promise<{ plan: PlanId; subscription: SubscriptionRow | null; grant: { expires_at: string | null } | null }> {
   const [{ data: subscriptionData, error: subscriptionError }, { data: grant, error: grantError }] = await Promise.all([
@@ -65,11 +77,7 @@ export async function getUserPlan(supabase: SupabaseClient, userId: string): Pro
   if (grantError) warnMissingGrants();
 
   const sub = (subscriptionData ?? null) as SubscriptionRow | null;
-  const active = sub?.plan === "pro"
-    && ["active", "trialing", "past_due"].includes(sub.status) // past_due: periodo di tolleranza mentre Stripe ritenta il pagamento
-    && (!sub.current_period_end || new Date(sub.current_period_end).getTime() > Date.now());
-  const manualGrantActive = Boolean(grant && (!grant.expires_at || new Date(grant.expires_at).getTime() > Date.now()));
-  return { plan: active || manualGrantActive ? "pro" : "free", subscription: sub, grant: grant ?? null };
+  return { plan: isSubscriptionActive(sub) || isGrantActive(grant) ? "pro" : "free", subscription: sub, grant: grant ?? null };
 }
 
 export function appUrl(request: Request) {
