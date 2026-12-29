@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { LEGAL_PATHS } from "@/lib/legal/paths";
 
 export type Language = "it" | "de" | "en";
 type Message = readonly [italian: string, german: string, english: string];
@@ -22,6 +23,18 @@ const messages = {
   "common.availability": ["Disponibilità", "Verfügbarkeit", "Availability"],
   "common.photo": ["Foto", "Foto", "Photo"],
   "common.notes": ["Note", "Notizen", "Notes"],
+  "legal.nav": ["Informazioni legali", "Rechtliche Hinweise", "Legal information"],
+  "legal.privacy": ["Privacy", "Datenschutz", "Privacy"],
+  "legal.cookie": ["Cookie", "Cookies", "Cookies"],
+  "legal.terms": ["Termini", "Nutzungsbedingungen", "Terms"],
+  "legal.updated": ["Ultimo aggiornamento:", "Zuletzt aktualisiert:", "Last updated:"],
+  "legal.translation": ["Vale la versione italiana.", "Übersetzung: Bei Abweichungen gilt die italienische Fassung.", "Translation: the Italian version prevails."],
+  "legal.vat": ["Partita IVA", "USt-IdNr.", "VAT no."],
+  "legal.ownerMissing": ["Dati del titolare da completare prima della pubblicazione.", "Angaben zur verantwortlichen Stelle fehlen noch.", "Controller details still to be completed."],
+  "legal.signup1": ["Creando l'account accetti i", "Mit dem Anlegen des Kontos akzeptierst du die", "By creating an account you accept the"],
+  "legal.signupTerms": ["Termini di servizio", "Nutzungsbedingungen", "Terms of service"],
+  "legal.signup2": ["e confermi di avere almeno 14 anni. Come usiamo i tuoi dati:", "und bestätigst, mindestens 14 Jahre alt zu sein. So nutzen wir deine Daten:", "and confirm you are at least 14. How we use your data:"],
+  "legal.signupPrivacy": ["Informativa sulla privacy", "Datenschutzerklärung", "Privacy policy"],
   "nav.today": ["Oggi", "Heute", "Today"],
   "nav.wardrobe": ["Guardaroba", "Kleiderschrank", "Wardrobe"],
   "nav.outfits": ["Outfit", "Outfits", "Outfits"],
@@ -58,7 +71,7 @@ const messages = {
   "dashboard.lookToday": ["LOOK DI OGGI", "LOOK DES TAGES", "TODAY'S LOOK"],
   "dashboard.heroTitleFirst": ["Vestiti.", "Zieh dich an.", "Get dressed."],
   "dashboard.heroTitleSecond": ["Esprimi chi sei.", "Zeig, wer du bist.", "Be yourself."],
-  "dashboard.description": ["Il tuo guardaroba, una nuova combinazione ogni giorno. FITDAY crea look usando i capi che hai davvero.", "Dein Kleiderschrank, jeden Tag neu kombiniert. FITDAY kreiert Looks aus deinen eigenen Teilen.", "Your wardrobe, a new combination every day. FITDAY creates looks from pieces you actually own."],
+  "dashboard.description": ["Il tuo guardaroba, una nuova combinazione ogni giorno. Daily Fit crea look usando i capi che hai davvero.", "Dein Kleiderschrank, jeden Tag neu kombiniert. Daily Fit kreiert Looks aus deinen eigenen Teilen.", "Your wardrobe, a new combination every day. Daily Fit creates looks from pieces you actually own."],
   "dashboard.generate": ["Crea il tuo fit", "Erstelle deinen Fit", "Build your fit"],
   "dashboard.generating": ["Creo il look…", "Look wird erstellt…", "Creating your look…"],
   "dashboard.details": ["Apri il look", "Look ansehen", "View the look"],
@@ -94,7 +107,7 @@ const messages = {
   "dashboard.availability": ["Aggiorna la disponibilità", "Halte die Verfügbarkeit aktuell", "Keep availability up to date"],
   "dashboard.completeWardrobe": ["Completa il guardaroba", "Ergänze deinen Kleiderschrank", "Complete your wardrobe"],
   "dashboard.addMostWorn": ["Aggiungi i capi che usi di più", "Füge deine meistgetragenen Teile hinzu", "Add the pieces you wear most"],
-  "dashboard.lab": ["FITDAY lab", "FITDAY Lab", "FITDAY lab"],
+  "dashboard.lab": ["Daily Fit lab", "Daily Fit Lab", "Daily Fit lab"],
   "dashboard.labNote": ["Come nascono i tuoi fit", "So entstehen deine Fits", "What powers your recommendations"],
   "dashboard.labDescription": ["I consigli partono dai tuoi capi puliti. Preferenze, colori e meteo renderanno i prossimi look ancora più personali.", "Unsere Empfehlungen starten mit deinen sauberen Teilen. Vorlieben, Farben und Wetter machen deine nächsten Looks noch persönlicher.", "Recommendations start with your clean pieces. Preferences, colours and weather will make your next looks even more personal."],
   "dashboard.cleanAvailable": ["Capi puliti disponibili", "Saubere Teile verfügbar", "Clean garments available"],
@@ -220,7 +233,7 @@ const messages = {
   "avatar.warmEarth": ["Terra calda", "Warme Erdtöne", "Warm earth"],
   "avatar.blueHour": ["Ora blu", "Blaue Stunde", "Blue hour"],
 
-  "login.back": ["Torna a FITDAY", "Zurück zu FITDAY", "Back to FITDAY"],
+  "login.back": ["Torna a Daily Fit", "Zurück zu Daily Fit", "Back to Daily Fit"],
   "login.eyebrow": ["IL TUO GUARDAROBA DIGITALE", "DEIN DIGITALER KLEIDERSCHRANK", "YOUR DIGITAL WARDROBE"],
   "login.welcome": ["Bentornato.", "Willkommen zurück.", "Welcome back."],
   "login.personal": ["Rendilo personale.", "Mach es persönlich.", "Make it personal."],
@@ -236,7 +249,7 @@ const messages = {
   "login.wait": ["Attendi…", "Bitte warten…", "Please wait…"],
   "login.signIn": ["Accedi", "Anmelden", "Sign in"],
   "login.signUp": ["Crea account", "Konto erstellen", "Create account"],
-  "login.newHere": ["È la prima volta su FITDAY?", "Neu bei FITDAY?", "New to FITDAY?"],
+  "login.newHere": ["È la prima volta su Daily Fit?", "Neu bei Daily Fit?", "New to Daily Fit?"],
   "login.haveAccount": ["Hai già un account?", "Du hast bereits ein Konto?", "Already have an account?"],
   "login.createAccount": ["Crea un account", "Konto erstellen", "Create an account"],
   "login.confirmEmail": ["Account creato. Controlla la tua email per confermare l'indirizzo e poi accedi.", "Konto erstellt. Bestätige deine E-Mail-Adresse und melde dich danach an.", "Account created. Check your email to confirm your address, then sign in."],
@@ -368,9 +381,9 @@ const messages = {
   "appearance.step2": ["Caricalo qui per usarlo nell'anteprima.", "Lade ihn hier für die Vorschau hoch.", "Upload it here to use it in the preview."],
   "appearance.replace": ["Sostituisci modello", "Modell ersetzen", "Replace model"],
   "appearance.upload": ["Carica il tuo avatar", "Avatar hochladen", "Upload your avatar"],
-  "appearance.privacy": ["Il modello contiene il tuo volto: resta privato, visibile solo a te, e puoi eliminarlo quando vuoi.", "Das Modell enthält dein Gesicht: Es bleibt privat und kann jederzeit gelöscht werden.", "The model contains your face: it stays private and you can delete it any time."],
+  "appearance.privacy": ["Il modello contiene il tuo volto: resta privato, nessun altro utente può vederlo, e puoi eliminarlo quando vuoi.", "Das Modell enthält dein Gesicht: Es bleibt privat und kann jederzeit gelöscht werden.", "The model contains your face: it stays private and you can delete it any time."],
   "pro.eyebrow": ["Più look, più capi", "Mehr Looks, mehr Teile", "More looks, more pieces"],
-  "pro.welcome": ["Benvenuto in FITDAY Pro!", "Willkommen bei FITDAY Pro!", "Welcome to FITDAY Pro!"],
+  "pro.welcome": ["Benvenuto in Daily Fit Pro!", "Willkommen bei Daily Fit Pro!", "Welcome to Daily Fit Pro!"],
   "pro.activating": ["Pagamento ricevuto: sto attivando Pro…", "Zahlung erhalten: Pro wird aktiviert…", "Payment received: activating Pro…"],
   "pro.cancelled": ["Pagamento annullato. Nessun addebito.", "Zahlung abgebrochen. Keine Belastung.", "Payment cancelled. You were not charged."],
   "pro.currentPlan": ["Piano attuale", "Aktueller Tarif", "Current plan"],
@@ -396,7 +409,7 @@ const messages = {
   "pro.maxPerCategory": ["Max {count} per categoria", "Max. {count} pro Kategorie", "Max {count} per category"],
   "pro.signIn": ["Accedi per abbonarti", "Zum Abonnieren anmelden", "Sign in to subscribe"],
   "pro.manage": ["Gestisci abbonamento", "Abo verwalten", "Manage subscription"],
-  "pro.adminGrant": ["FITDAY Pro ti è stato concesso dall'amministratore.", "FITDAY Pro wurde dir administrativ gewährt.", "FITDAY Pro was granted to you by an administrator."],
+  "pro.adminGrant": ["Daily Fit Pro ti è stato concesso dall'amministratore.", "Daily Fit Pro wurde dir administrativ gewährt.", "Daily Fit Pro was granted to you by an administrator."],
   "pro.grantEnds": ["Accesso Pro fino al", "Pro-Zugang bis", "Pro access until"],
   "pro.soon": ["In arrivo", "Bald verfügbar", "Coming soon"],
   "pro.upgrade": ["Passa a Pro", "Auf Pro upgraden", "Upgrade to Pro"],
@@ -407,7 +420,7 @@ const messages = {
   "api.uploadFailed": ["Caricamento della foto non riuscito.", "Foto-Upload fehlgeschlagen.", "Photo upload failed."],
   "api.notFound": ["Capo non trovato.", "Teil nicht gefunden.", "Garment not found."],
   "api.staleGarments": ["Alcuni capi non esistono più nel guardaroba.", "Einige Teile existieren nicht mehr.", "Some pieces no longer exist in your wardrobe."],
-  "api.freeCategoryLimit": ["Il piano gratuito consente fino a 10 capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.", "Der Gratis-Tarif erlaubt bis zu 10 Teile pro Kategorie. Mit FITDAY Pro ist der Kleiderschrank unbegrenzt.", "The free plan allows up to 10 garments per category. Upgrade to FITDAY Pro for an unlimited wardrobe."],
+  "api.freeCategoryLimit": ["Il piano gratuito consente fino a 10 capi per categoria. Passa a Daily Fit Pro per un guardaroba illimitato.", "Der Gratis-Tarif erlaubt bis zu 10 Teile pro Kategorie. Mit Daily Fit Pro ist der Kleiderschrank unbegrenzt.", "The free plan allows up to 10 garments per category. Upgrade to Daily Fit Pro for an unlimited wardrobe."],
   // Avatar parametrico (dicembre 2026)
   "slot.socks": ["Calze", "Socken", "Socks"],
   "appearance.body": ["Corpo", "Körper", "Body"],
@@ -485,7 +498,7 @@ const messages = {
   "landing.demoText": ["Trascina per girarlo. Nel tuo account lo modelli su di te e lo vesti con le foto dei tuoi capi.", "Zum Drehen ziehen. In deinem Konto passt du ihn an dich an und ziehst ihm deine Teile an.", "Drag to spin it. In your account you shape it like you and dress it with photos of your clothes."],
   "landing.demoHim": ["Lui", "Er", "Him"],
   "landing.demoHer": ["Lei", "Sie", "Her"],
-  "landing.whyIndex": ["Perché FITDAY", "Warum FITDAY", "Why FITDAY"],
+  "landing.whyIndex": ["Perché Daily Fit", "Warum Daily Fit", "Why Daily Fit"],
   "landing.whyTitle": ["Usa di più quello che hai già.", "Trag mehr von dem, was du schon hast.", "Wear more of what you already own."],
   "landing.why1Title": ["Niente più “non ho niente da mettermi”", "Nie wieder „nichts anzuziehen“", "No more “nothing to wear”"],
   "landing.why1Text": ["Combinazioni nuove ogni giorno, solo con i capi del tuo guardaroba.", "Jeden Tag neue Kombinationen, nur aus deinem Kleiderschrank.", "New combinations every day, only from your own wardrobe."],
@@ -494,7 +507,7 @@ const messages = {
   "landing.why3Title": ["Il tuo armadio, ovunque", "Dein Schrank, überall", "Your closet, everywhere"],
   "landing.why3Text": ["Telefono o computer: entri e ritrovi tutto, sincronizzato.", "Handy oder Computer: anmelden und alles ist synchron da.", "Phone or computer: sign in and everything is there, in sync."],
   "landing.why4Title": ["Privato per davvero", "Wirklich privat", "Private for real"],
-  "landing.why4Text": ["Le foto dei capi sono in uno spazio privato: le vedi solo tu.", "Die Fotos deiner Teile liegen in einem privaten Bereich: nur du siehst sie.", "Your garment photos sit in a private space: only you can see them."],
+  "landing.why4Text": ["Le foto dei capi sono in uno spazio privato: nessun altro utente può vederle.", "Die Fotos deiner Teile liegen in einem privaten Bereich: kein anderer Nutzer sieht sie.", "Your garment photos sit in a private space: no other user can see them."],
   "landing.priceIndex": ["Prezzi", "Preise", "Pricing"],
   "landing.priceTitle": ["Parti gratis. Passa a Pro quando ti serve.", "Kostenlos starten. Pro, wenn du es brauchst.", "Start free. Go Pro when you need it."],
   "landing.priceFree": ["Gratis per sempre: fino a 10 capi per categoria, 1 look al giorno e il tuo avatar 3D.", "Für immer kostenlos: bis zu 10 Teile pro Kategorie, 1 Look pro Tag und dein 3D-Avatar.", "Free forever: up to 10 pieces per category, 1 look a day and your 3D avatar."],
@@ -505,7 +518,7 @@ const messages = {
   "landing.q1": ["È davvero gratis?", "Ist es wirklich kostenlos?", "Is it really free?"],
   "landing.a1": ["Sì. Il piano gratuito non scade e non chiede la carta. Pro è facoltativo.", "Ja. Der Gratis-Tarif läuft nicht ab und braucht keine Karte. Pro ist optional.", "Yes. The free plan never expires and needs no card. Pro is optional."],
   "landing.q2": ["Chi vede le foto dei miei vestiti?", "Wer sieht die Fotos meiner Kleidung?", "Who can see my clothing photos?"],
-  "landing.a2": ["Solo tu. Sono salvate in uno spazio privato collegato al tuo account.", "Nur du. Sie liegen in einem privaten Bereich deines Kontos.", "Only you. They're stored in a private space tied to your account."],
+  "landing.a2": ["Tu, e nessun altro utente. Sono salvate in uno spazio privato collegato al tuo account.", "Du, und kein anderer Nutzer. Sie liegen in einem privaten Bereich deines Kontos.", "You, and no other user. They're stored in a private space tied to your account."],
   "landing.q3": ["Quanto tempo serve per partire?", "Wie lange dauert der Start?", "How long does it take to start?"],
   "landing.a3": ["Un paio di minuti: crei l'account, aggiungi tre capi (sopra, sotto, scarpe) e hai il primo look.", "Ein paar Minuten: Konto anlegen, drei Teile hinzufügen (oben, unten, Schuhe) und der erste Look ist da.", "A couple of minutes: create an account, add three pieces (top, bottoms, shoes) and get your first look."],
   "landing.q4": ["Se passo a Pro posso disdire?", "Kann ich Pro kündigen?", "Can I cancel Pro?"],
@@ -529,17 +542,17 @@ const messages = {
   "pro.haveAccount": ["Hai già un account? Accedi", "Schon ein Konto? Anmelden", "Already have an account? Sign in"],
   "pro.perks1": ["Disdici quando vuoi in due clic", "Jederzeit mit zwei Klicks kündbar", "Cancel any time in two clicks"],
   "pro.perks2": ["I tuoi capi restano tuoi anche se torni gratis", "Deine Teile bleiben, auch zurück im Gratis-Tarif", "Your pieces stay even if you go back to Free"],
-  "pro.perks3": ["Pagamento con Stripe: FITDAY non vede la tua carta", "Zahlung über Stripe: FITDAY sieht deine Karte nicht", "Paid via Stripe: FITDAY never sees your card"],
+  "pro.perks3": ["Pagamento con Stripe: Daily Fit non vede la tua carta", "Zahlung über Stripe: Daily Fit sieht deine Karte nicht", "Paid via Stripe: Daily Fit never sees your card"],
   "pro.faqTitle": ["Domande frequenti", "Häufige Fragen", "FAQ"],
   "pro.q1": ["Cosa succede se disdico?", "Was passiert, wenn ich kündige?", "What happens if I cancel?"],
   "pro.a1": ["Pro resta attivo fino alla fine del periodo già pagato, poi torni al piano gratuito. Nessun capo viene cancellato: semplicemente non potrai aggiungerne oltre i 10 per categoria.", "Pro bleibt bis zum Ende des bezahlten Zeitraums aktiv, danach gilt der Gratis-Tarif. Keine Teile werden gelöscht, du kannst nur nicht mehr als 10 pro Kategorie hinzufügen.", "Pro stays active until the end of the paid period, then you're back on Free. No pieces are deleted; you just can't add more than 10 per category."],
   "pro.q2": ["Mensile o annuale?", "Monatlich oder jährlich?", "Monthly or yearly?"],
   "pro.a2": ["L'annuale costa 29,99 € (2,50 € al mese), il 37% in meno di 12 mesi a 3,99 €. Il mensile è comodo se vuoi provarlo.", "Jährlich kostet 29,99 € (2,50 € im Monat), 37 % weniger als 12 Monate zu 3,99 €. Monatlich ist ideal zum Ausprobieren.", "Yearly is €29.99 (€2.50 a month), 37% less than 12 months at €3.99. Monthly is handy if you want to try it."],
   "pro.q3": ["Come pago?", "Wie bezahle ich?", "How do I pay?"],
-  "pro.a3": ["Con carta, tramite Stripe. I dati di pagamento non passano da FITDAY.", "Per Karte über Stripe. Zahlungsdaten laufen nicht über FITDAY.", "By card, through Stripe. Payment details never pass through FITDAY."],
+  "pro.a3": ["Con carta, tramite Stripe. I dati di pagamento non passano da Daily Fit.", "Per Karte über Stripe. Zahlungsdaten laufen nicht über Daily Fit.", "By card, through Stripe. Payment details never pass through Daily Fit."],
   "nudge.looks": ["Vuoi un altro look oggi? Con Pro ne generi fino a 50 al giorno, scelti dall'AI.", "Noch ein Look heute? Mit Pro bis zu 50 pro Tag, von der KI ausgewählt.", "Want another look today? With Pro you get up to 50 a day, picked by AI."],
   "nudge.garments": ["Hai riempito questa categoria. Con Pro il guardaroba è illimitato.", "Diese Kategorie ist voll. Mit Pro ist der Kleiderschrank unbegrenzt.", "This category is full. With Pro your wardrobe is unlimited."],
-  "nudge.photo": ["Le foto realistiche del look sono incluse in FITDAY Pro.", "Realistische Look-Fotos sind in FITDAY Pro enthalten.", "Realistic look photos are included in FITDAY Pro."],
+  "nudge.photo": ["Le foto realistiche del look sono incluse in Daily Fit Pro.", "Realistische Look-Fotos sind in Daily Fit Pro enthalten.", "Realistic look photos are included in Daily Fit Pro."],
   "nudge.cta": ["Scopri Pro", "Pro entdecken", "See Pro"],
   "ai.proBadge": ["Pro", "Pro", "Pro"],
 } satisfies Record<string, Message>;
@@ -557,6 +570,7 @@ function isLanguage(value: string | null): value is Language {
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<Language>("it");
+  const switched = useRef(false);
 
   useEffect(() => {
     const saved = window.localStorage.getItem("fitday-language");
@@ -566,11 +580,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = language;
+    // In italiano titolo e descrizione arrivano già giusti dal server; privacy, cookie e termini hanno i propri.
+    if (language === "it" && !switched.current) return;
+    switched.current = true;
+    if ((Object.values(LEGAL_PATHS) as string[]).includes(window.location.pathname)) return;
     document.title = language === "it"
-      ? "FITDAY — Il tuo guardaroba digitale"
+      ? "Daily Fit — Il tuo guardaroba digitale"
       : language === "de"
-        ? "FITDAY — Dein digitaler Kleiderschrank"
-        : "FITDAY — Your digital wardrobe";
+        ? "Daily Fit — Dein digitaler Kleiderschrank"
+        : "Daily Fit — Your digital wardrobe";
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
     if (description) {
       description.content = language === "it"
@@ -680,7 +698,7 @@ export function localizeApiMessage(message: string, t: Translate) {
     "Si è verificato un errore. Riprova tra poco.": "api.serverError",
     "Capo non trovato.": "api.notFound",
     "Alcuni capi non esistono più nel guardaroba.": "api.staleGarments",
-    "Il piano gratuito consente fino a 10 capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.": "api.freeCategoryLimit",
+    "Il piano gratuito consente fino a 10 capi per categoria. Passa a Daily Fit Pro per un guardaroba illimitato.": "api.freeCategoryLimit",
     "Invalid login credentials": "login.invalidCredentials",
     "User already registered": "login.alreadyRegistered",
     "Email not confirmed": "login.emailNotConfirmed",

@@ -9,6 +9,9 @@ import { sendRecoveryEmail } from "@/lib/supabase/recovery";
 import { safeNext } from "@/lib/safe-next";
 import { LanguageSwitcher, localizeApiMessage, useI18n } from "@/lib/i18n";
 import { ThemeToggle } from "@/lib/theme";
+import { LegalLinks } from "@/app/components/legal-links";
+import { Logo } from "@/app/components/logo";
+import { LEGAL_PATHS } from "@/lib/legal/paths";
 
 /** true se i posti della beta sono finiti. Se il controllo non riesce si lascia provare: decide comunque il database. */
 async function signupsClosed() {
@@ -79,7 +82,7 @@ export default function LoginPage() {
         <Link href="/" className="muted small" style={{ display: "inline-flex", alignItems: "center", gap: 7 }}><ArrowLeft size={13}/> {t("login.back")}</Link>
         <div className="auth-tools"><LanguageSwitcher /><ThemeToggle /></div>
       </div>
-      <div className="brand" style={{ padding: 0, marginBottom: 30 }}><span className="brand-mark">f.</span><span>fitday</span></div>
+      <div className="brand"><Logo /></div>
       <span className="pill pill-green"><Sparkles size={11} style={{ marginRight: 5 }}/> {t("login.eyebrow")}</span>
       <h1 style={{ fontSize: 31, lineHeight: 1.05, letterSpacing: "-.06em", margin: "17px 0 8px" }}>{mode === "signin" ? t("login.welcome") : mode === "forgot" ? t("login.resetTitle") : signupClosed ? t("login.betaClosedTitle") : t("login.signupTitle")}</h1>
       <p className="muted small" style={{ lineHeight: 1.7, marginBottom: 22 }}>{mode === "signin" ? t("login.signInDescription") : mode === "forgot" ? t("login.resetDescription") : signupClosed ? t("login.betaClosedText") : t("login.signupLead")}</p>
@@ -91,8 +94,10 @@ export default function LoginPage() {
         {error && <div className="notice error" role="alert">{error}</div>}{message && <div className="notice">{message}</div>}
         <button className="btn btn-primary" type="submit" disabled={loading} style={{ width: "100%", marginTop: 4 }}>{loading ? t("login.wait") : mode === "signin" ? t("login.signIn") : mode === "forgot" ? t("login.sendReset") : t("login.signUp")}</button>
         {mode === "signup" && <p className="muted small" style={{ textAlign: "center", margin: 0 }}>{t("login.signupTrust")}</p>}
+        {mode === "signup" && <p className="muted small legal-consent">{t("legal.signup1")} <Link href={LEGAL_PATHS.terms} target="_blank">{t("legal.signupTerms")}</Link> {t("legal.signup2")} <Link href={LEGAL_PATHS.privacy} target="_blank">{t("legal.signupPrivacy")}</Link>.</p>}
       </form>}
       <p className="muted small" style={{ textAlign: "center", marginTop: 20 }}>{mode === "signin" ? t("login.newHere") : mode === "forgot" ? "" : t("login.haveAccount")} <button onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setMessage(""); setError(""); }} className="login-switch">{mode === "signin" ? t("login.createAccount") : mode === "forgot" ? t("login.backToSignIn") : t("login.signIn")}</button></p>
+      <LegalLinks />
     </div>
   </div>;
 }

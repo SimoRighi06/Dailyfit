@@ -12,7 +12,7 @@ export const maxDuration = 60;
  * POST → "foto realistica" del look: l'AI riceve la vista 3D dell'avatar + le foto dei capi
  * e restituisce un'immagine fotografica della stessa persona vestita con quei capi.
  *
- * Riservato a FITDAY Pro (ogni immagine ha un costo). Opzionale: serve AI_GATEWAY_API_KEY (Vercel AI Gateway). Modello: AI_IMAGE_MODEL
+ * Riservato a Daily Fit Pro (ogni immagine ha un costo). Opzionale: serve AI_GATEWAY_API_KEY (Vercel AI Gateway). Modello: AI_IMAGE_MODEL
  * (predefinito google/gemini-2.5-flash-image). Limite giornaliero per utente: AVATAR_PHOTO_DAILY_LIMIT (20).
  */
 
@@ -54,7 +54,7 @@ export async function POST(request: Request) {
 
     const { plan } = await getUserPlan(supabase, user.id);
     if (plan !== "pro") {
-      return NextResponse.json({ error: "Funzione inclusa in FITDAY Pro.", code: "pro_required", upgrade: true }, { status: 402 });
+      return NextResponse.json({ error: "Funzione inclusa in Daily Fit Pro.", code: "pro_required", upgrade: true }, { status: 402 });
     }
 
     if (!process.env.AI_GATEWAY_API_KEY) {

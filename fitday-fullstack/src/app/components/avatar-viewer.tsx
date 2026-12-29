@@ -5,7 +5,6 @@ import { Canvas, useFrame, useLoader } from "@react-three/fiber";
 import "./avatar.css"
 import {
   ContactShadows,
-  Environment,
   OrbitControls,
   useAnimations,
   useGLTF,
@@ -23,6 +22,7 @@ import {
   type ReactNode,
 } from "react";
 import * as THREE from "three";
+import { StudioEnvironment } from "@/app/components/studio-environment";
 import { applyDress, isDressable, prepareDress, type DressColors } from "@/lib/avatar-dress";
 import type { AvatarConfig } from "@/lib/avatar-config";
 
@@ -35,8 +35,6 @@ const SOLDIER_URL = `${CDN}/Soldier.glb`; // umano riggato, texture PBR, animazi
 const HEAD_URL = `${CDN}/LeePerrySmith/LeePerrySmith.glb`; // scansione 3D reale di un volto
 const HEAD_COL = `${CDN}/LeePerrySmith/Map-COL.jpg`;
 const HEAD_NRM = `${CDN}/LeePerrySmith/Infinite-Level_02_Tangent_SmoothUV.jpg`;
-
-if (typeof window !== "undefined") useGLTF.preload(SOLDIER_URL, true, true);
 
 type HairStyle = "short" | "long" | "curly";
 type Mode = "soldier" | "scan" | "mannequin" | "custom";
@@ -381,16 +379,6 @@ function PerfHud({ hudRef }: { hudRef: React.RefObject<HTMLSpanElement | null> }
     }
   });
   return null;
-}
-
-function SafeEnv({ preset }: { preset: (typeof LIGHTS)[LightPreset]["env"] }) {
-  return (
-    <ModelBoundary fallback={null} onError={() => {}}>
-      <Suspense fallback={null}>
-        <Environment preset={preset} />
-      </Suspense>
-    </ModelBoundary>
-  );
 }
 
 /* ------------------------------------------------------------------ */
@@ -900,7 +888,7 @@ export function AvatarViewer({
           />
           <directionalLight position={[-3, 4, -3]} intensity={0.7} color={preset.rim} />
           <pointLight position={[0, 3, 3]} intensity={0.9} color={preset.fill} />
-          <SafeEnv key={lightPreset} preset={preset.env} />
+          <StudioEnvironment />
 
           {!showMannequin && (
             <ModelBoundary key={`${mode}-${activeUrl}-${attempt}`} fallback={null} onError={onError}>

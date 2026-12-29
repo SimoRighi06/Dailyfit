@@ -137,7 +137,7 @@ export function Landing() {
         <h2 id="lp-price" className="lp-title">{t("landing.priceTitle")}</h2>
         <div className="lp-prices">
           <div className="lp-price"><strong>{t("pro.free")}</strong><p>{t("landing.priceFree")}</p></div>
-          <div className="lp-price lp-price-pro"><strong>FITDAY Pro</strong><p>{t("landing.pricePro")}</p></div>
+          <div className="lp-price lp-price-pro"><strong>Daily Fit Pro</strong><p>{t("landing.pricePro")}</p></div>
         </div>
         <Link className="btn btn-quiet" href="/pro">{t("landing.seePlans")} <ArrowUpRight size={14} /></Link>
       </section>

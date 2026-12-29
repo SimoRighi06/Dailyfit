@@ -214,7 +214,7 @@ export function AdminPanel() {
       return;
     }
     const expiresAt = date?.toISOString() ?? null;
-    await mutate(`/api/admin/users/${selectedId}/plan`, "PUT", { expiresAt }, "FITDAY Pro concesso.");
+    await mutate(`/api/admin/users/${selectedId}/plan`, "PUT", { expiresAt }, "Daily Fit Pro concesso.");
   }
 
   async function revokePro() {

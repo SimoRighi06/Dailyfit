@@ -52,7 +52,7 @@ export async function PATCH(request: Request, { params }: Ctx) {
           if (countError) return serverError("PATCH garment category count", countError);
           if ((count ?? 0) >= max) {
             return NextResponse.json({
-              error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
+              error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a Daily Fit Pro per un guardaroba illimitato.`,
               upgrade: true,
             }, { status: 403 });
           }

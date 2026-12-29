@@ -26,7 +26,7 @@ export async function generateAiOutfit(garments: Garment[], occasion?: string, l
       model: process.env.AI_MODEL,
       output: Output.object({ schema: aiOutfitSchema }),
       prompt: [
-        "You are FITDAY, a practical personal stylist.",
+        "You are Daily Fit, a practical personal stylist.",
         "Build one wearable outfit using ONLY the supplied garments.",
         "All supplied garments are clean and currently available.",
         "Choose exactly one top (tshirt, hoodie, or crewneck), one bottom (jeans or trousers), one pair of shoes, and socks when available. You may omit socks only if none are supplied.",
@@ -58,7 +58,7 @@ export async function generateAiOutfit(garments: Garment[], occasion?: string, l
 
     return { items, title: output.title, rationale: output.rationale, source: "ai" as const, missing: [] as string[] };
   } catch (error) {
-    console.error("FITDAY AI outfit generation failed; using rules fallback.", error);
+    console.error("Daily Fit AI outfit generation failed; using rules fallback.", error);
     return null;
   }
 }

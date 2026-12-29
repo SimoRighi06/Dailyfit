@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     if (!price) return apiError("Prezzo non configurato.", 503);
 
     const { plan, subscription } = await getUserPlan(supabase, user.id);
-    if (plan === "pro") return apiError("Sei già su FITDAY Pro.", 409);
+    if (plan === "pro") return apiError("Sei già su Daily Fit Pro.", 409);
 
     const base = appUrl(request);
     const session = await stripe.checkout.sessions.create({

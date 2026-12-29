@@ -10,7 +10,7 @@ const MESSAGE = {
   photo: "nudge.photo",
 } as const;
 
-/** Invito a FITDAY Pro nel momento in cui serve davvero (limite raggiunto o funzione riservata). */
+/** Invito a Daily Fit Pro nel momento in cui serve davvero (limite raggiunto o funzione riservata). */
 export function ProNudge({ reason, dark = false }: { reason: keyof typeof MESSAGE; dark?: boolean }) {
   const { t } = useI18n();
   return (

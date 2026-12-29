@@ -129,7 +129,7 @@ function shoeSvg(color: string, accent: string): string {
 
 export const DEMO_GARMENTS: GarmentItem[] = [
   { id: "demo-tee-carhartt", name: "T-shirt Carhartt", category: "T-shirt", slot: "top", color: "#b9935f", photo: teeSvg("#b9935f", "#8a6a3e", "CARHARTT") },
-  { id: "demo-hoodie-ink", name: "Felpa Essential", category: "Felpa", slot: "top", color: "#23232b", photo: teeSvg("#23232b", "#d8ff00", "FITDAY") },
+  { id: "demo-hoodie-ink", name: "Felpa Essential", category: "Felpa", slot: "top", color: "#23232b", photo: teeSvg("#23232b", "#d8ff00", "DAILY FIT") },
   { id: "demo-tee-volt", name: "Tee Studio Volt", category: "T-shirt", slot: "top", color: "#d8ff00", photo: teeSvg("#d8ff00", "#101014", "VOLT") },
   { id: "demo-jeans", name: "Jeans slim blu", category: "Jeans", slot: "bottom", color: "#3c4a63", photo: pantsSvg("#3c4a63", "#2c3850") },
   { id: "demo-chino", name: "Chino sabbia", category: "Chino", slot: "bottom", color: "#c9b490", photo: pantsSvg("#c9b490", "#a8946e") },

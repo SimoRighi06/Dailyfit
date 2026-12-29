@@ -8,6 +8,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useI18n, LanguageSwitcher } from "@/lib/i18n";
 import { loginHref } from "@/lib/safe-next";
 import { ThemeToggle } from "@/lib/theme";
+import { LegalLinks } from "@/app/components/legal-links";
+import { Logo } from "@/app/components/logo";
 import { useSessionUser } from "@/lib/use-session";
 
 // Il controllo admin non cambia durante la sessione: una richiesta per utente e caricamento dell'app.
@@ -39,7 +41,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   const { user, ready: authReady } = useSessionUser();
   const [busy, setBusy] = useState(false);
   const [adminState, setAdminState] = useState<{ userId: string; allowed: boolean } | null>(null);
-  const words = ["FITDAY", ...TICKER.map((key) => t(key))];
+  const words = ["Daily Fit", ...TICKER.map((key) => t(key))];
   const loop = [...words, ...words, ...words, ...words];
   const isAdmin = Boolean(user && adminState?.userId === user.id && adminState.allowed);
   const userId = user?.id;
@@ -84,7 +86,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
   return (
     <div className={`shell ${variant === "home" ? "shell-home" : ""}`}>
       <aside className="sidebar">
-        <Link href="/" className="brand"><span className="brand-mark">F</span> FITDAY</Link>
+        <Link href="/" className="brand"><Logo /></Link>
         <nav className="nav">
           <span className="nav-title">{t("nav.workspace")}</span>
           {NAV.map(({ href, label, icon: Icon }) => (
@@ -98,7 +100,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
             </Link>
           )}
           <Link href="/pro" className={`nav-link nav-link-pro ${pathname === "/pro" ? "active" : ""}`}>
-            <Crown size={15} /> FITDAY Pro
+            <Crown size={15} /> Daily Fit Pro
           </Link>
         </nav>
 
@@ -138,7 +140,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
               <ThemeToggle />
               {action}
               {pathname !== "/pro" && (
-                <Link className="btn btn-quiet" href="/pro" aria-label="FITDAY Pro"><Crown size={13} /> PRO</Link>
+                <Link className="btn btn-quiet" href="/pro" aria-label="Daily Fit Pro"><Crown size={13} /> PRO</Link>
               )}
               {authButton}
             </div>
@@ -149,6 +151,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
           </header>
           {children}
         </main>
+        <footer className="site-foot"><LegalLinks /></footer>
       </div>
     </div>
   );

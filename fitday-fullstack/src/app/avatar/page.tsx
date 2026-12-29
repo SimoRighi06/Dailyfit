@@ -285,7 +285,7 @@ function AvatarStudio() {
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={photo.url} alt={t("ai.title")} />
                 <div className="closet-actions" style={{ borderTop: 0, paddingTop: 0 }}>
-                  <a className="btn btn-quiet" href={photo.url} download={`fitday-look-${today()}.png`}>
+                  <a className="btn btn-quiet" href={photo.url} download={`daily-fit-look-${today()}.png`}>
                     <Download size={13} /> {t("ai.download")}
                   </a>
                   <span className="small">{t("ai.disclaimer")}</span>

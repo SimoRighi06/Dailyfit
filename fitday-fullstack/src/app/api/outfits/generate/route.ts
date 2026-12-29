@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const limits = PLAN_LIMITS[plan];
     const dailyLimit = Math.min(limits.dailyGenerations, DAILY_GENERATION_LIMIT);
     const limitReached = () => {
-      const upsell = plan === "free" ? " Passa a FITDAY Pro per generarne fino a 50 al giorno." : " Riprova domani.";
+      const upsell = plan === "free" ? " Passa a Daily Fit Pro per generarne fino a 50 al giorno." : " Riprova domani.";
       return NextResponse.json({ error: `Hai usato i ${dailyLimit} look di oggi.${upsell}`, upgrade: plan === "free" }, { status: 429 });
     };
     if (usedToday >= dailyLimit) return limitReached();

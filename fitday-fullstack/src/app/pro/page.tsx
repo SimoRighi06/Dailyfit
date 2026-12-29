@@ -122,7 +122,7 @@ function ProContent() {
 
         <section className="card card-pad pro-plan pro-plan-featured">
           <span className="chip">{t("pro.recommended")}</span>
-          <h2><Crown size={20} /> FITDAY Pro</h2>
+          <h2><Crown size={20} /> Daily Fit Pro</h2>
           <div className="pro-toggle" role="radiogroup" aria-label={t("pro.billingPeriod")}>
             {(Object.keys(PRO_PRICES) as BillingInterval[]).map((k) => (
               <button key={k} type="button" role="radio" aria-checked={interval === k} className={interval === k ? "on" : ""} onClick={() => setInterval(k)}>
@@ -178,7 +178,7 @@ function ProContent() {
 export default function ProPage() {
   const { t } = useI18n();
   return (
-    <AppShell title="FITDAY Pro" eyebrow={t("pro.eyebrow")}>
+    <AppShell title="Daily Fit Pro" eyebrow={t("pro.eyebrow")}>
       <Suspense fallback={<div className="loading">…</div>}>
         <ProContent />
       </Suspense>

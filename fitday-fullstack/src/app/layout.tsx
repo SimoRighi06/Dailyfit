@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Anton, Space_Grotesk, Space_Mono } from "next/font/google";
 import { LanguageProvider } from "@/lib/i18n";
 import { THEME_SCRIPT } from "@/lib/theme";
+import { SITE_URL } from "@/lib/site";
 import "./globals.css";
 
 const anton = Anton({ subsets: ["latin"], weight: "400", variable: "--ff-display" });
@@ -11,17 +12,19 @@ const mono = Space_Mono({ subsets: ["latin"], weight: ["400", "700"], variable: 
 const description = "Carica i tuoi vestiti, crea il tuo avatar 3D e ricevi ogni giorno un look con i capi che hai già. Gratis, senza carta.";
 
 export const metadata: Metadata = {
-  title: "FITDAY — Il tuo guardaroba digitale",
+  metadataBase: new URL(SITE_URL),
+  alternates: { canonical: "./" }, // ogni pagina indica il proprio indirizzo
+  title: "Daily Fit — Il tuo guardaroba digitale",
   description,
-  applicationName: "FITDAY",
+  applicationName: "Daily Fit",
   openGraph: {
     type: "website",
-    siteName: "FITDAY",
-    title: "FITDAY — Un look ogni giorno con quello che hai già",
+    siteName: "Daily Fit",
+    title: "Daily Fit — Un look ogni giorno con quello che hai già",
     description,
     locale: "it_IT",
   },
-  twitter: { card: "summary", title: "FITDAY — Un look ogni giorno con quello che hai già", description },
+  twitter: { card: "summary", title: "Daily Fit — Un look ogni giorno con quello che hai già", description },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

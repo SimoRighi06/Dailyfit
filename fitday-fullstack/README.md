@@ -189,9 +189,9 @@ fitday-fullstack
 ├─ postcss.config.mjs
 ├─ proxy.ts
 ├─ public
-│  ├─ favicon.svg
 │  ├─ HeaderTOP.jpg
 │  ├─ home-hero.webp
+│  ├─ logo.webp
 │  └─ model.glb
 ├─ README.md
 ├─ src

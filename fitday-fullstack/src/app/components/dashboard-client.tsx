@@ -179,7 +179,7 @@ export function DashboardClient() {
 
         {needsOnboarding && <OutfitReadiness garments={garments} />}
 
-        {/* Chi non ha un account vede la presentazione di FITDAY, non un'app vuota. */}
+        {/* Chi non ha un account vede la presentazione di Daily Fit, non un'app vuota. */}
         {!ready ? null : signedOut ? <Landing /> : <>
 
         <section id="today" className="dashboard-section dashboard-today" data-scroll-reveal aria-labelledby="dashboard-today-title">

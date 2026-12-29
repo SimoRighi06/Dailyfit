@@ -64,27 +64,14 @@ h3 {
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  font-family: var(--ff-display);
-  font-size: 24px;
-  text-transform: uppercase;
+  display: block;
   text-decoration: none;
-  padding: 0 6px;
 }
 
-.brand-mark {
-  width: 34px;
-  height: 34px;
-  flex: none;
-  background: var(--volt);
-  color: var(--ink);
-  border: 2px solid var(--ink);
-  display: grid;
-  place-items: center;
-  font-family: var(--ff-display);
-  font-size: 19px;
+.brand-logo {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .nav {
@@ -671,8 +658,16 @@ input[type="color"] {
   line-height: .95 !important;
 }
 
+/* il logo è bianco: sulla scheda chiara serve il fondo nero */
 .login-card .brand {
-  color: var(--ink);
+  background: #0b0b0b;
+  padding: 16px 20px;
+  margin-bottom: 30px;
+}
+
+.login-card .brand-logo {
+  max-width: 300px;
+  margin: 0 auto;
 }
 
 /* ============ RESPONSIVE ============ */
@@ -854,7 +849,7 @@ input[type="color"] {
 }
 
 .hero-stage::after {
-  content: "FITDAY";
+  content: "Daily Fit";
   position: absolute;
   right: 8px;
   top: 14px;
@@ -1864,7 +1859,7 @@ input[type="color"] {
 }
 
 
-/* FITDAY — CLEANER STREETWEAR UI */
+/* Daily Fit — CLEANER STREETWEAR UI */
 
 /* Card e bordi */
 .card,
@@ -2858,7 +2853,7 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 
 /* elementi su fondo Volt: testo e bordi sempre neri, per leggibilità */
 :root[data-theme="dark"] :is(
-  .brand-mark, .pill-green, .btn-primary, .outfit-swatch, .notice,
+  .pill-green, .btn-primary, .outfit-swatch, .notice,
   .empty-icon, .bulkbar, .status-btn.on.pill-green, .vc-toggle.on, .auth-avatar,
   .cal-day.has, .hist-card.sel, .readiness-list li.done, .chip.chip-pro, .lp-final,
   .pro-toggle button.on, .closet-check, .dropzone:hover, .dropzone.over, .pro-nudge-cta
@@ -2905,3 +2900,12 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .login-switch { font-weight: 800; color: #505b3b; background: transparent; border: 0; cursor: pointer; }
 :root[data-theme="dark"] .login-switch { color: var(--volt); }
 :root[data-theme="dark"] .stat-card + .stat-card { border-color: rgba(255, 255, 255, .15); }
+
+/* Link legali in fondo alle pagine */
+.site-foot { padding: 18px 38px 26px; border-top: 2px solid var(--ink); }
+.legal-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; }
+.legal-links a { padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; }
+.login-card .legal-links { justify-content: center; margin-top: 18px; }
+.legal-consent { margin: 0; line-height: 1.6; text-align: center; }
+.legal-consent a { text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 960px) { .site-foot { padding: 14px 18px 22px; } }

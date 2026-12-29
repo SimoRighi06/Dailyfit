@@ -4,7 +4,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { OrbitControls } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from "react";
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { StudioEnvironment } from "@/app/components/studio-environment";
 import { Camera, Pause, Play, ScanFace, UserRound } from "lucide-react";
 import type { AvatarConfig } from "@/lib/avatar-config";
 import { GlbHuman } from "@/lib/avatar/glb-human";
@@ -28,18 +28,6 @@ export type FitdayAvatarProps = {
 
 /* Le funzioni seguenti modificano oggetti three.js (scena, camera, avatar): stanno fuori dai componenti
    perché il compilatore React tratta come immutabili i valori restituiti dagli hook. */
-
-function installEnvironment(gl: THREE.WebGLRenderer, scene: THREE.Scene) {
-  const pmrem = new THREE.PMREMGenerator(gl);
-  const env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environment = env;
-  scene.environmentIntensity = 0.75;
-  return () => {
-    scene.environment = null;
-    env.dispose();
-    pmrem.dispose();
-  };
-}
 
 /** Le ombre si ricalcolano solo quando cambia l'avatar, non a ogni fotogramma. */
 function refreshShadows(gl: THREE.WebGLRenderer) {
@@ -150,17 +138,6 @@ function FloorShadow() {
       ))}
     </group>
   );
-}
-
-/** Luce da studio generata localmente (nessuna HDR da scaricare). */
-function StudioEnvironment() {
-  const { gl, scene, invalidate } = useThree();
-  useEffect(() => {
-    const remove = installEnvironment(gl, scene);
-    invalidate();
-    return remove;
-  }, [gl, scene, invalidate]);
-  return null;
 }
 
 function Human({
@@ -300,7 +277,7 @@ export function FitdayAvatar({ config, outfit, height = 520, toolbar = true, onC
     if (!url) return;
     const a = document.createElement("a");
     a.href = url;
-    a.download = `fitday-avatar-${Date.now()}.jpg`;
+    a.download = `daily-fit-avatar-${Date.now()}.jpg`;
     a.click();
   };
 

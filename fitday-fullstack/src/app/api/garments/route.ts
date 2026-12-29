@@ -41,7 +41,7 @@ export async function POST(request: Request) {
     const max = PLAN_LIMITS[plan].maxGarmentsPerCategory;
     if (Number.isFinite(max) && (count ?? 0) >= max) {
       return NextResponse.json({
-        error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a FITDAY Pro per un guardaroba illimitato.`,
+        error: `Il piano gratuito consente fino a ${max} capi per categoria. Passa a Daily Fit Pro per un guardaroba illimitato.`,
         upgrade: true,
       }, { status: 403 });
     }
