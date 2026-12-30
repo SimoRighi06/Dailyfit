@@ -31,6 +31,7 @@ const it: Record<LegalDoc, LegalText> = {
         ["Inviarti le email di servizio, per esempio per cambiare password", "Esecuzione del contratto (art. 6.1.b)"],
         ["Mostrare il meteo di dove ti trovi", "Il tuo consenso, dato con il permesso del browser (art. 6.1.a)"],
         ["Proteggere il sito da abusi e risolvere i guasti", "Legittimo interesse alla sicurezza (art. 6.1.f)"],
+        ["Sapere quando si iscrive una nuova persona e con quale email", "Legittimo interesse a gestire le iscrizioni alla beta (art. 6.1.f)"],
         ["Capire quante visite riceve la pagina iniziale e quanto è veloce", "Legittimo interesse a migliorare il sito (art. 6.1.f)"],
       ] } }, "Email e password sono necessarie per avere un account. Tutto il resto lo decidi tu. Non vendiamo i tuoi dati, non facciamo pubblicità e non inviamo newsletter."] },
       { title: "Chi può vederli", blocks: [
@@ -40,6 +41,7 @@ const it: Record<LegalDoc, LegalText> = {
           ["Supabase", "Database, accesso, foto ed email di servizio", "Archivio principale in Irlanda (UE)"],
           ["Vercel", "Pubblica il sito, elabora le richieste e raccoglie le statistiche", "Elaborazione in Irlanda (UE), rete di distribuzione mondiale"],
           ["WeatherAPI.com (Zoomash Ltd)", "Previsioni meteo: riceve dal nostro server solo la città o la posizione arrotondata, non chi sei", "Regno Unito"],
+          ["Telegram", "Avvisa il titolare di ogni nuova iscrizione: riceve la tua email", "Anche fuori dall'UE"],
         ] } },
       ] },
       { title: "Dati fuori dall'Unione Europea", blocks: ["Supabase e Vercel sono gruppi con società anche fuori dall'UE e possono trattare alcuni dati, per esempio registri tecnici e assistenza, negli Stati Uniti o in altri Paesi. In questi casi valgono le garanzie previste dal GDPR: decisioni di adeguatezza della Commissione europea o clausole contrattuali standard. Puoi chiederci maggiori informazioni."] },
@@ -47,6 +49,7 @@ const it: Record<LegalDoc, LegalText> = {
         "Account, guardaroba, look e avatar: finché hai l'account. Dalla pagina «Il mio account» puoi eliminare tutto subito, da solo; se lo chiedi via email lo facciamo entro 30 giorni.",
         "Foto di capi eliminati o sostituite: restano nell'archivio per permettere l'annullamento, fino alla cancellazione dell'account o a una tua richiesta.",
         "Città del meteo: resta in un cookie del tuo browser, al massimo un anno.",
+        "Avviso di iscrizione con la tua email, nella chat Telegram del titolare: al massimo 30 giorni.",
         "Registri tecnici: per il tempo limitato previsto dai fornitori.",
       ] }] },
       { title: "I tuoi diritti", blocks: ["Puoi chiedere in ogni momento di:", { list: [
@@ -124,6 +127,7 @@ const de: Record<LegalDoc, LegalText> = {
         ["Service-E-Mails senden, zum Beispiel zum Ändern des Passworts", "Vertragserfüllung (Art. 6 Abs. 1 lit. b)"],
         ["Das Wetter an deinem Standort anzeigen", "Deine Einwilligung über die Browser-Erlaubnis (Art. 6 Abs. 1 lit. a)"],
         ["Die Website vor Missbrauch schützen und Fehler beheben", "Berechtigtes Interesse an Sicherheit (Art. 6 Abs. 1 lit. f)"],
+        ["Erfahren, wann sich jemand neu anmeldet und mit welcher E-Mail", "Berechtigtes Interesse an der Verwaltung der Beta-Anmeldungen (Art. 6 Abs. 1 lit. f)"],
         ["Besuche und Geschwindigkeit der Startseite messen", "Berechtigtes Interesse an Verbesserung (Art. 6 Abs. 1 lit. f)"],
       ] } }, "E-Mail und Passwort sind für ein Konto nötig. Alles andere entscheidest du. Wir verkaufen deine Daten nicht, machen keine Werbung und senden keine Newsletter."] },
       { title: "Wer sie sehen kann", blocks: [
@@ -133,6 +137,7 @@ const de: Record<LegalDoc, LegalText> = {
           ["Supabase", "Datenbank, Anmeldung, Fotos und Service-E-Mails", "Hauptspeicher in Irland (EU)"],
           ["Vercel", "Stellt die Website bereit, verarbeitet Anfragen und erhebt die Statistik", "Verarbeitung in Irland (EU), weltweites Verteilnetz"],
           ["WeatherAPI.com (Zoomash Ltd)", "Wettervorhersage: erhält von unserem Server nur Stadt oder gerundeten Standort, nicht wer du bist", "Vereinigtes Königreich"],
+          ["Telegram", "Meldet der verantwortlichen Stelle jede neue Anmeldung: erhält deine E-Mail", "Auch außerhalb der EU"],
         ] } },
       ] },
       { title: "Daten außerhalb der EU", blocks: ["Supabase und Vercel sind Unternehmensgruppen mit Gesellschaften auch außerhalb der EU und können einige Daten, etwa technische Protokolle und Supportdaten, in den USA oder anderen Ländern verarbeiten. Dann gelten die Garantien der DSGVO: Angemessenheitsbeschlüsse der Europäischen Kommission oder Standardvertragsklauseln. Auf Anfrage geben wir dir mehr Informationen."] },
@@ -140,6 +145,7 @@ const de: Record<LegalDoc, LegalText> = {
         "Konto, Kleiderschrank, Looks und Avatar: solange du das Konto hast. Auf der Seite „Mein Konto“ kannst du alles selbst sofort löschen; auf Anfrage per E-Mail löschen wir es innerhalb von 30 Tagen.",
         "Fotos gelöschter Teile und ersetzte Fotos: bleiben gespeichert, damit du das Löschen rückgängig machen kannst, bis zur Kontolöschung oder deiner Anfrage.",
         "Stadt für das Wetter: in einem Cookie deines Browsers, höchstens ein Jahr.",
+        "Anmeldehinweis mit deiner E-Mail im Telegram-Chat der verantwortlichen Stelle: höchstens 30 Tage.",
         "Technische Protokolle: für die begrenzte Zeit, die die Dienstleister vorsehen.",
       ] }] },
       { title: "Deine Rechte", blocks: ["Du kannst jederzeit verlangen:", { list: [
@@ -217,6 +223,7 @@ const en: Record<LegalDoc, LegalText> = {
         ["Send service emails, for example to change your password", "Performance of a contract (Art. 6(1)(b))"],
         ["Show the weather where you are", "Your consent, given through the browser permission (Art. 6(1)(a))"],
         ["Protect the site from abuse and fix faults", "Legitimate interest in security (Art. 6(1)(f))"],
+        ["Know when a new person signs up and with which email", "Legitimate interest in managing beta sign-ups (Art. 6(1)(f))"],
         ["Measure visits to the home page and its speed", "Legitimate interest in improving the site (Art. 6(1)(f))"],
       ] } }, "Email and password are required for an account. Everything else is up to you. We don't sell your data, show ads or send newsletters."] },
       { title: "Who can see it", blocks: [
@@ -226,6 +233,7 @@ const en: Record<LegalDoc, LegalText> = {
           ["Supabase", "Database, sign-in, photos and service emails", "Main storage in Ireland (EU)"],
           ["Vercel", "Hosts the site, processes requests and collects the statistics", "Processing in Ireland (EU), worldwide delivery network"],
           ["WeatherAPI.com (Zoomash Ltd)", "Weather forecasts: receives only the city or rounded location from our server, not who you are", "United Kingdom"],
+          ["Telegram", "Tells the controller about each new sign-up: receives your email", "Also outside the EU"],
         ] } },
       ] },
       { title: "Data outside the European Union", blocks: ["Supabase and Vercel are groups with companies outside the EU too, and may process some data, such as technical logs and support data, in the United States or other countries. In those cases GDPR safeguards apply: European Commission adequacy decisions or standard contractual clauses. You can ask us for more information."] },
@@ -233,6 +241,7 @@ const en: Record<LegalDoc, LegalText> = {
         "Account, wardrobe, looks and avatar: as long as you have the account. On the “My account” page you can delete everything yourself, immediately; if you ask by email, we do it within 30 days.",
         "Photos of deleted garments and replaced photos: kept so that you can undo, until the account is deleted or you ask us to remove them.",
         "Weather city: in a cookie in your browser, for one year at most.",
+        "Sign-up alert with your email, in the controller's Telegram chat: 30 days at most.",
         "Technical logs: for the limited time set by the providers.",
       ] }] },
       { title: "Your rights", blocks: ["At any time you can ask to:", { list: [
