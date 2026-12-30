@@ -4,9 +4,9 @@
  */
 export const OWNER = {
   /** Nome e cognome, oppure ragione sociale. */
-  name: "",
+  name: "Giovanni Galante",
   /** Email per le richieste sulla privacy: va letta davvero, si risponde entro un mese. */
-  email: "",
+  email: "dailyfit34@gmail.com",
   /** Indirizzo, facoltativo finché non si vende. */
   address: "",
   /** Partita IVA: obbligatoria quando si vende Daily Fit Pro. */
@@ -14,4 +14,4 @@ export const OWNER = {
 };
 
 /** Data dell'ultima modifica ai testi: aggiornarla a ogni cambiamento. */
-export const LEGAL_UPDATED = "2026-12-29";
+export const LEGAL_UPDATED = "2026-12-30";
