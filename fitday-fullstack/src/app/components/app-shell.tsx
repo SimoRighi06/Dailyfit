@@ -106,13 +106,13 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
 
         {user && (
           <div className="sidebar-auth">
-            <div className="auth-user">
+            <Link className="auth-user" href="/account" prefetch={false} aria-label={t("account.title")}>
               <span className="auth-avatar">{initial}</span>
               <div className="auth-meta">
                 <strong>{displayName}</strong>
                 <span>{user.email}</span>
               </div>
-            </div>
+            </Link>
           </div>
         )}
 
@@ -151,7 +151,7 @@ export function AppShell({ title, eyebrow, action, children, variant = "default"
           </header>
           {children}
         </main>
-        <footer className="site-foot"><LegalLinks /></footer>
+        <footer className="site-foot"><LegalLinks account={Boolean(user)} /></footer>
       </div>
     </div>
   );

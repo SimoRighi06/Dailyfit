@@ -3,11 +3,11 @@
  *  - ritaglio delle barre nere degli screenshot del telefono;
  *  - maschera capo/sfondo con un modello AI (cutout.worker.ts), tenuta in cache sul dispositivo.
  */
+import { CUTOUT_CACHE } from "@/lib/avatar/cutout-cache";
 
 const SIZE = 320; // lato di ingresso del modello (uguale a CUTOUT_SIZE nel worker)
 const MEAN = [0.485, 0.456, 0.406];
 const STD = [0.229, 0.224, 0.225];
-const CACHE = "fitday-cutout-v1";
 const TIMEOUT_MS = 60_000;
 
 /**
@@ -103,7 +103,7 @@ export async function garmentMask(photo: HTMLCanvasElement, key: string): Promis
   const h = Math.max(1, Math.round(H * scale));
 
   const url = `/cutout-mask?photo=${encodeURIComponent(key)}&size=${w}x${h}`;
-  const cache = await globalThis.caches?.open(CACHE).catch(() => undefined);
+  const cache = await globalThis.caches?.open(CUTOUT_CACHE).catch(() => undefined);
   const hit = await cache?.match(url);
   const stored = hit ? new Uint8Array(await hit.arrayBuffer()) : null;
   const mask = stored && stored.length === SIZE * SIZE ? stored : await computeMask(photo, w, h);

@@ -79,7 +79,10 @@ export async function POST(request: Request) {
     const { data, error } = await supabase.from("avatar_profiles")
       .upsert({ user_id: user.id, model_path: path }, { onConflict: "user_id" })
       .select("model_path, config, updated_at").single();
-    if (error) return serverError("POST avatar row", error);
+    if (error) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      return serverError("POST avatar row", error);
+    }
     if (previous?.model_path) await supabase.storage.from(BUCKET).remove([previous.model_path]);
     return NextResponse.json({ avatar: await payload(supabase, data as Row) });
   } catch (e) { return serverError("POST avatar", e); }

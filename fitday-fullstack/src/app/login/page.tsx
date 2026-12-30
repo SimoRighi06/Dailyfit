@@ -35,11 +35,14 @@ export default function LoginPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [betaClosed, setBetaClosed] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const signupClosed = mode === "signup" && betaClosed;
 
   // "Inizia gratis" porta qui con ?mode=signup: si apre direttamente la registrazione.
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("mode") === "signup") setMode("signup"); // eslint-disable-line react-hooks/set-state-in-effect
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("mode") === "signup") setMode("signup"); // eslint-disable-line react-hooks/set-state-in-effect
+    if (params.get("deleted") === "1") setDeleted(true);
   }, []);
 
   // I posti della beta sono limitati nel database: finiti quelli, al posto del modulo c'è l'avviso.
@@ -86,6 +89,7 @@ export default function LoginPage() {
       <span className="pill pill-green"><Sparkles size={11} style={{ marginRight: 5 }}/> {t("login.eyebrow")}</span>
       <h1 style={{ fontSize: 31, lineHeight: 1.05, letterSpacing: "-.06em", margin: "17px 0 8px" }}>{mode === "signin" ? t("login.welcome") : mode === "forgot" ? t("login.resetTitle") : signupClosed ? t("login.betaClosedTitle") : t("login.signupTitle")}</h1>
       <p className="muted small" style={{ lineHeight: 1.7, marginBottom: 22 }}>{mode === "signin" ? t("login.signInDescription") : mode === "forgot" ? t("login.resetDescription") : signupClosed ? t("login.betaClosedText") : t("login.signupLead")}</p>
+      {deleted && <div className="notice" role="status" style={{ marginBottom: 18 }}>{t("account.deleted")}</div>}
       {!signupClosed && <form onSubmit={submit} style={{ display: "grid", gap: 13 }}>
         {mode === "signup" && <div className="field"><label htmlFor="name">{t("login.nameOptional")}</label><input className="input" id="name" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t("login.namePlaceholder")}/></div>}
         <div className="field"><label htmlFor="email">{t("login.email")}</label><input className="input" type="email" id="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required placeholder="email@example.com"/></div>

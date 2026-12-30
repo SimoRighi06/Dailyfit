@@ -1562,6 +1562,7 @@ input[type="color"] {
 }
 
 .auth-user {
+  text-decoration: none;
   display: flex;
   gap: 10px;
   align-items: center;
@@ -2909,3 +2910,14 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 .legal-consent { margin: 0; line-height: 1.6; text-align: center; }
 .legal-consent a { text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 960px) { .site-foot { padding: 14px 18px 22px; } }
+@media (max-width: 960px) { .site-foot { padding-bottom: calc(100px + env(safe-area-inset-bottom)); } } /* la barra in basso è fissa: i link devono restare sopra */
+
+/* Pagina account */
+.account { display: grid; gap: 22px; max-width: 640px; }
+.account h2 { font-family: var(--ff-body); font-size: 19px; font-weight: 700; margin: 0 0 12px; }
+.account p { margin: 0 0 12px; line-height: 1.6; }
+.account p a { text-decoration: underline; text-underline-offset: 3px; }
+.account-data { display: grid; gap: 12px; margin: 0; }
+.account-data dt { font-size: 13px; opacity: .7; }
+.account-data dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.account-actions { display: flex; flex-wrap: wrap; gap: 10px; }

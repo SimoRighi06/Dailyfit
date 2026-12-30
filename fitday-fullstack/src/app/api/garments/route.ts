@@ -3,6 +3,8 @@ import { apiError, requireUser, serverError, withPhotoUrl } from "@/lib/server/a
 import { isOwnPhotoPath, readPayload, uploadPhoto, UUID_RE, validateGarment } from "@/lib/server/garment-input";
 import { getUserPlan } from "@/lib/server/billing";
 import { PLAN_LIMITS } from "@/lib/plans";
+import { GARMENT_BUCKET } from "@/lib/garment-utils";
+import { cardPath } from "@/lib/server/photo";
 import type { Garment } from "@/types/wardrobe";
 
 export async function GET() {
@@ -48,14 +50,19 @@ export async function POST(request: Request) {
     // Solo foto caricate da questo utente con il formato generato dal server (niente percorsi arbitrari).
     if (typeof fields.image_path === "string" && isOwnPhotoPath(fields.image_path, user.id)) row.image_path = fields.image_path;
 
+    let uploaded: string | null = null;
     if (photo) {
       const up = await uploadPhoto(supabase, user.id, photo);
       if ("error" in up) return apiError(up.error!);
-      row.image_path = up.path;
+      row.image_path = uploaded = up.path!;
     }
 
     const { data, error } = await supabase.from("garments").upsert(row, { onConflict: "id" }).select().single();
-    if (error) return serverError("POST garments", error);
+    if (error) {
+      // Capo non salvato (per esempio account eliminato da un altro dispositivo): la foto non deve restare nell'archivio.
+      if (uploaded) await supabase.storage.from(GARMENT_BUCKET).remove([uploaded, cardPath(uploaded)]);
+      return serverError("POST garments", error);
+    }
     return NextResponse.json({ garment: withPhotoUrl(data as Garment) });
   } catch (e) { return serverError("POST garments", e); }
 }
